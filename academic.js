@@ -24,8 +24,8 @@ function occurs(c, date) {
 
 /* ---------- Agenda comum: derivada dos registos, sem cópias ---------- */
 async function agenda(from, to, withTasks) {
-  const [events, assessments, studies, projects, classes, courses] = await Promise.all(
-    ['event', 'assessment', 'study', 'project', 'class', 'course'].map(t => DB.byType(t)));
+  const [events, assessments, studies, projects, classes, courses, topics] = await Promise.all(
+    ['event', 'assessment', 'study', 'project', 'class', 'course', 'topic'].map(t => DB.byType(t)));
   const courseName = id => courses.find(c => c.id === id)?.name;
   const items = [];
   const add = (date, time, title, category, label, open) => {
@@ -34,7 +34,7 @@ async function agenda(from, to, withTasks) {
   events.forEach(e => add(e.date, e.time, e.title, e.category, CATEGORIES[e.category] || 'Geral', () => eventForm(e)));
   assessments.forEach(a => add(a.date, a.time, (a.done ? '✓ ' : '') + a.kind, 'academico',
     [assessmentName(a), courseName(a.courseId)].filter(Boolean).join(' · ') || 'Académico', () => assessmentForm(a)));
-  studies.forEach(s => add(s.date, s.time, (s.done ? '✓ ' : '') + 'Estudo: ' + (courseName(s.courseId) || s.contents || 'sessão'), 'academico',
+  studies.forEach(s => add(s.date, s.time, (s.done ? '✓ ' : '') + 'Estudo: ' + studyTitle(s, topics), 'academico',
     `Sessão de estudo · ${s.duration} min`, () => studyForm(s)));
   projects.forEach(p => add(p.date, '', (p.done ? '✓ ' : '') + p.title, 'academico', 'Prazo de trabalho', () => projectForm(p)));
   for (let date = from; date <= to; date = addDays(date, 1)) {
@@ -92,11 +92,26 @@ async function assessmentForm(a = {}) {
     field('Hora (opcional)', 'time', a.time, 'time'));
 }
 async function studyForm(s = {}) {
+  const [courses, topics] = await Promise.all([DB.byType('course'), DB.byType('topic')]);
+  const chosen = new Set(s.topicIds || []);
+  const option = (t, sub) => `<label class="${sub ? 'sub' : ''}"><input type="checkbox" name="topic" value="${esc(t.id)}" ${chosen.has(t.id) ? 'checked' : ''}>${esc(t.title)}</label>`;
+  const groups = courses.sort(byName).map(c => {
+    const mine = topics.filter(t => t.courseId === c.id);
+    return mine.length ? `<details ${mine.some(t => chosen.has(t.id)) || c.id === s.courseId ? 'open' : ''}><summary>${esc(c.name)}</summary>
+      <div class="choices">${mine.filter(t => !t.parentId).map(t => option(t) + mine.filter(x => x.parentId === t.id).map(x => option(x, true)).join('')).join('')}</div></details>` : '';
+  }).join('');
   recordForm('study', s, 'sessão de estudo',
-    await courseSelect(s.courseId) + field('Data', 'date', s.date || today, 'date', 'required') +
-    field('Hora (opcional)', 'time', s.time, 'time') +
+    `<p><b>Conteúdo a estudar</b></p>${groups || '<p class="empty">Os tópicos que criares em «Matérias» aparecem aqui para escolher.</p>'}` +
+    area('Outro conteúdo (escrever)', 'contents', s.contents) + await courseSelect(s.courseId) +
+    field('Data', 'date', s.date || today, 'date', 'required') + field('Hora (opcional)', 'time', s.time, 'time') +
     field('Duração em minutos', 'duration', s.duration || 60, 'number', 'required min="1" max="1440"') +
-    area('Conteúdos a estudar', 'contents', s.contents) + area('Objetivos da sessão', 'goals', s.goals));
+    area('Objetivos da sessão', 'goals', s.goals),
+    { prepare: (n, data) => {
+        n.topicIds = data.getAll('topic'); delete n.topic;
+        // Sem cadeira escolhida: usa a dos tópicos, se forem todos da mesma.
+        const from = [...new Set(n.topicIds.map(id => topics.find(t => t.id === id)?.courseId))];
+        if (!n.courseId && from.length === 1) n.courseId = from[0];
+      } });
 }
 async function topicForm(t) {
   recordForm('topic', t, t.parentId ? 'subtópico' : 'tópico', field('Nome', 'title', t.title, 'text', 'required'), {
@@ -117,7 +132,7 @@ async function taskForm(t = {}) {
   recordForm('task', t, 'tarefa',
     field('Tarefa', 'title', t.title, 'text', 'required') + await courseSelect(t.courseId) +
     field('Data (opcional)', 'date', t.date, 'date') + field('Hora (opcional)', 'time', t.time, 'time') +
-    select('Prioridade', 'priority', [['', 'Sem prioridade'], ...same(PRIORITIES)], t.priority) + field('Categoria (opcional)', 'category', t.category),
+    field('Categoria (opcional)', 'category', t.category),
     { prepare: n => needs(n.title, 'Escreve a tarefa.') });
 }
 function classForm(c = {}) {
@@ -208,9 +223,15 @@ const newButton = label => `<button class="soft" data-new>+ ${label}</button>`;
 const empty = text => `<p class="empty">${text}</p>`;
 const bar = (done, total) => `<div class="bar" role="progressbar" aria-valuenow="${total ? Math.round(done / total * 100) : 0}" aria-valuemin="0" aria-valuemax="100"><i style="width:${total ? done / total * 100 : 0}%"></i></div><small>${done} de ${total}${total ? ` · ${Math.round(done / total * 100)}%` : ''}</small>`;
 const courseOf = (courses, id) => courses.find(c => c.id === id);
+// Tarefas antigas com prioridade «Alta» começam com estrela.
+const isStar = r => r.important ?? r.priority === 'Alta';
+const starButton = r => r.type === 'task' || r.type === 'study'
+  ? `<button class="star" data-star="${esc(r.id)}" aria-pressed="${isStar(r)}" aria-label="Importante">${isStar(r) ? '★' : '☆'}</button>` : '';
+const studyTitle = (s, topics) => [...(s.topicIds || []).map(id => topics.find(t => t.id === id)?.title), s.contents]
+  .filter(Boolean).join(', ') || 'Sessão de estudo';
 const row = (r, title, details, color, check = true) => `<li class="item">
   ${check ? `<button class="check" style="--c:${esc(color || '#923E3E')}" data-check="${esc(r.id)}" aria-pressed="${!!r.done}" aria-label="Concluir">${r.done ? '✓' : ''}</button>` : ''}
-  <button class="main event ${r.done ? 'done' : ''}" style="border-left-color:${esc(color || '#C57676')}" data-edit="${esc(r.id)}">${esc(title)}<small>${esc(details)}</small></button></li>`;
+  <button class="main event ${r.done ? 'done' : ''}" style="border-left-color:${esc(color || '#C57676')}" data-edit="${esc(r.id)}">${esc(title)}<small>${esc(details)}</small></button>${starButton(r)}</li>`;
 function actions(el, records, { create, edit, extra }) {
   el.onclick = async e => {
     const b = e.target.closest('button');
@@ -220,6 +241,12 @@ function actions(el, records, { create, edit, extra }) {
       b.disabled = true;
       const r = records.find(x => x.id === b.dataset.check);
       await DB.put({ ...r, done: !r.done });
+      return render();
+    }
+    if (b.dataset.star) {
+      b.disabled = true;
+      const r = records.find(x => x.id === b.dataset.star);
+      await DB.put({ ...r, important: !isStar(r) });
       return render();
     }
     if (b.dataset.edit) return edit(records.find(x => x.id === b.dataset.edit));
@@ -355,18 +382,18 @@ const PANELS = {
   async planner(panel, courses) {
     const date = plannerDate || addDays(today, 1);
     const [saved, tasks, all, agendaItems, studies] = await Promise.all([DB.get('planner:' + date), DB.byType('task'), DB.byType('planner'), agenda(date, date), DB.byType('study')]);
+    const topics = await DB.byType('topic');
     const items = agendaItems.filter(x => !x.label.startsWith('Sessão de estudo'));
-    studies.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-    const studyRow = (s, withDate) => row(s, courseOf(courses, s.courseId)?.name || 'Sessão de estudo',
-      [withDate && pt(s.date), s.time, `${s.duration} min`, s.contents, s.goals && 'Objetivos: ' + s.goals].filter(Boolean).join(' · '), courseOf(courses, s.courseId)?.color);
-    let plan = saved || { id: 'planner:' + date, type: 'planner', date, priorities: ['', '', ''], notes: '' };
-    const mine = tasks.filter(t => t.date === date).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+    studies.sort((a, b) => b.date.localeCompare(a.date) || isStar(b) - isStar(a) || a.time.localeCompare(b.time));
+    const studyRow = (s, withDate) => row(s, studyTitle(s, topics),
+      [courseOf(courses, s.courseId)?.name, withDate && pt(s.date), s.time, `${s.duration} min`, s.goals && 'Objetivos: ' + s.goals].filter(Boolean).join(' · '), courseOf(courses, s.courseId)?.color);
+    let plan = saved || { id: 'planner:' + date, type: 'planner', date, priorities: [], notes: '' };
+    const mine = tasks.filter(t => t.date === date).sort((a, b) => isStar(b) - isStar(a) || (a.time || '99').localeCompare(b.time || '99'));
     const others = [...new Set([...all.map(p => p.date), ...tasks.map(t => t.date).filter(Boolean)])].filter(d => d !== date).sort().reverse();
     panel.innerHTML = `<section class="card">${head('Daily Planner')}
         <div class="nav"><button data-move="-1" aria-label="Dia anterior">‹</button><input type="date" value="${date}" aria-label="Data"><button data-move="1" aria-label="Dia seguinte">›</button></div>
         <p class="center">${LONG_DAYS[weekday(toDate(date))]}, ${pt(date)}</p>
         ${others.length ? `<details><summary>Outros planeamentos (${others.length})</summary><div class="row">${others.map(d => `<button data-day="${d}">${pt(d)}</button>`).join('')}</div></details>` : ''}</section>
-      <section class="card">${head('Três prioridades')}${[0, 1, 2].map(i => `<label>${i + 1}.ª<input data-priority="${i}" value="${esc(plan.priorities[i])}"></label>`).join('')}</section>
       <section class="card">${head('Compromissos, aulas e avaliações')}${items.length ? `<ul>${items.map((x, i) =>
         `<li class="item"><button class="main event" data-open="${i}">${esc(x.time)} ${esc(x.title)}<small>${esc(x.label)}</small></button></li>`).join('')}</ul>` : empty('Nada marcado para este dia.')}</section>
       <section class="card">${head('Estudo', '<button class="soft" data-study>+ Sessão</button>')}
@@ -377,8 +404,7 @@ const PANELS = {
       <section class="card notepad">${head('Observações')}<textarea class="field" rows="5" data-notes aria-label="Observações">${esc(plan.notes)}</textarea></section>`;
     const go = d => { plannerDate = d; renderAcademic().catch(fail); };
     panel.oninput = e => {
-      if (e.target.dataset.priority) plan = { ...plan, priorities: plan.priorities.map((p, i) => i === Number(e.target.dataset.priority) ? e.target.value : p) };
-      else if ('notes' in e.target.dataset) plan = { ...plan, notes: e.target.value };
+      if ('notes' in e.target.dataset) plan = { ...plan, notes: e.target.value };
       else return;
       queueSave(plan);
     };

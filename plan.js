@@ -78,7 +78,7 @@ function noteForm(n = {}) {
     { prepare: next => { next.createdAt ||= new Date().toISOString(); return needs(next.title || next.text, 'Escreve um título ou um texto.'); },
       confirmText: 'Eliminar esta nota?' });
 }
-const taskDetails = (t, courses) => [t.date && pt(t.date), t.time, t.priority && 'Prioridade ' + t.priority.toLowerCase(), t.category,
+const taskDetails = (t, courses) => [t.date && pt(t.date), t.time, t.category,
   courses.find(c => c.id === t.courseId)?.name].filter(Boolean).join(' · ');
 
 const organizationPanels = {
@@ -117,9 +117,8 @@ const organizationPanels = {
 
   async tarefas(panel) {
     const [tasks, courses] = await Promise.all([DB.byType('task'), DB.byType('course')]);
-    const rank = t => ({ Alta: 0, 'Média': 1, Baixa: 2 }[t.priority] ?? 3);
     const shown = tasks.filter(t => (view_.taskState === 'all' || !!t.done === (view_.taskState === 'done')) && (!view_.filter || t.category === view_.filter))
-      .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || rank(a) - rank(b));
+      .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || isStar(b) - isStar(a));
     const categories = [...new Set(tasks.map(t => t.category).filter(Boolean))];
     if (!categories.includes(view_.filter) && view_.filter) { view_.filter = ''; return render(); }
     panel.innerHTML = `<section class="card">${head('Tarefas', newButton('Tarefa'))}

@@ -171,3 +171,6 @@ dialog.wide{width:min(860px,calc(100vw - 24px))}
   body>#print{display:block!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 .report header h1::before,.report header h1::after{content:none}
+
+.star{flex:none;width:48px;padding:0;border:0;background:transparent;font-size:1.8rem;color:var(--cereja)}
+.choices .sub{margin-left:32px}

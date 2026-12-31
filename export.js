@@ -173,9 +173,11 @@ async function buildReport(key, o) {
   } else if (key === 'daily') {
     const [plan, tasks, items] = await Promise.all([DB.get('planner:' + o.date), DB.byType('task'), agenda(o.date, o.date)]);
     subtitle = `${LONG_DAYS[weekday(toDate(o.date))]}, ${pt(o.date)}`;
-    html = section('Prioridades', table(['#', 'Prioridade'], (plan?.priorities || []).map((p, i) => [i + 1, p]).filter(r => r[1]))) +
-      section('Compromissos, aulas e avaliações', table(['Hora', 'Nome', 'Tipo'], items.map(x => [x.time, x.title, x.label]))) +
-      section('Tarefas', table(['', 'Hora', 'Tarefa', 'Cadeira'], tasks.filter(t => t.date === o.date).sort(byWhen).map(t => [mark(t.done), t.time, t.title, course(t.courseId)]))) +
+    const [studies, topics] = await Promise.all([DB.byType('study'), DB.byType('topic')]);
+    html = section('Compromissos, aulas e avaliações', table(['Hora', 'Nome', 'Tipo'], items.filter(x => !x.label.startsWith('Sessão de estudo')).map(x => [x.time, x.title, x.label]))) +
+      section('Estudo', table(['', '★', 'Hora', 'Conteúdo', 'Cadeira', 'Min.'], studies.filter(s => s.date === o.date).sort(byWhen)
+        .map(s => [mark(s.done), isStar(s) ? '★' : '', s.time, studyTitle(s, topics), course(s.courseId), s.duration]))) +
+      section('Tarefas', table(['', '★', 'Hora', 'Tarefa', 'Cadeira'], tasks.filter(t => t.date === o.date).sort(byWhen).map(t => [mark(t.done), isStar(t) ? '★' : '', t.time, t.title, course(t.courseId)]))) +
       section('Observações', `<p>${cell(plan?.notes) || '—'}</p>`);
   } else if (key === 'timetable') {
     const [classes, records] = await Promise.all([DB.byType('class'), DB.byType('attendance')]);
@@ -191,9 +193,10 @@ async function buildReport(key, o) {
       section('Trabalhos', table(['Prazo', 'Trabalho', 'Cadeira', 'Modalidade'], (await DB.byType('project')).filter(p => !p.date || inPeriod(p.date, o)).sort(byWhen)
         .map(p => [p.date ? pt(p.date) : '', p.title, course(p.courseId), p.mode])));
   } else if (key === 'study') {
+    const topics = await DB.byType('topic');
     const list = (await DB.byType('study')).filter(s => inPeriod(s.date, o)).sort(byWhen);
-    html = table(['', 'Data', 'Cadeira', 'Min.', 'Conteúdos e objetivos'], list.map(s => [mark(s.done), `${pt(s.date)} ${s.time}`, course(s.courseId), s.duration,
-      [s.contents, s.goals && 'Objetivos: ' + s.goals].filter(Boolean).join('\n')]));
+    html = table(['', 'Data', 'Cadeira', 'Min.', 'Conteúdos e objetivos'], list.map(s => [mark(s.done) + (isStar(s) ? ' ★' : ''), `${pt(s.date)} ${s.time}`, course(s.courseId), s.duration,
+      [studyTitle(s, topics), s.goals && 'Objetivos: ' + s.goals].filter(Boolean).join('\n')]));
   } else if (key === 'checklists') {
     const topics = await DB.byType('topic');
     html = courses.filter(c => !o.courseId || c.id === o.courseId).sort(byName).map(c => {
@@ -218,7 +221,7 @@ async function buildReport(key, o) {
   } else if (key === 'tasks') {
     const list = (await DB.byType('task')).filter(t => !t.date || inPeriod(t.date, o)).sort(byWhen);
     subtitle += ' (inclui tarefas sem data)';
-    html = table(['', 'Data', 'Tarefa', 'Prioridade', 'Categoria'], list.map(t => [mark(t.done), t.date ? `${pt(t.date)} ${t.time}` : '', t.title, t.priority, t.category || course(t.courseId)]));
+    html = table(['', 'Data', 'Tarefa', '★', 'Categoria'], list.map(t => [mark(t.done), t.date ? `${pt(t.date)} ${t.time}` : '', t.title, isStar(t) ? '★' : '', t.category || course(t.courseId)]));
   } else if (key === 'notes') {
     const chosen = (await DB.byType('note')).filter(n => o.notes.includes(n.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     html = chosen.map(n => section(n.title || 'Nota de ' + pt(iso(new Date(n.createdAt))), `<p>${cell(n.text)}</p>${n.remind ? `<p>Lembrete: ${pt(n.remind)} ${esc(n.remindTime)}</p>` : ''}`)).join('') || '<p>Nenhuma nota escolhida.</p>';
