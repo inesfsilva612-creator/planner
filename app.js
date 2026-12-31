@@ -192,7 +192,7 @@ async function renderNotes() {
   if (!box) return;
   box.innerHTML = `<div class="card-head"><h2>Notas rápidas</h2><button class="soft" data-new>+ Nova</button></div>` +
     (notes.length ? `<ul>${notes.map(n => `<li class="note" data-id="${esc(n.id)}">
-      <textarea aria-label="Nota" placeholder="Escreve aqui…">${esc(n.text)}</textarea>
+      ${n.title ? `<b>${esc(n.title)}</b>` : ''}<textarea aria-label="Nota" placeholder="Escreve aqui…">${esc(n.text)}</textarea>
       <div class="row"><small>${pt(iso(new Date(n.createdAt)))} · <span data-status="${esc(n.id)}">Guardado ✓</span></small>
       <button class="danger" data-delete>Eliminar</button></div></li>`).join('')}</ul>`
       : '<p class="empty">O teu bloco de notas está em branco.</p>');
@@ -322,6 +322,11 @@ const VALID = {
   list: r => isText(r.name),
   listItem: r => isText(r.title) && isText(r.listId),
   book: r => isText(r.title) && isText(r.author) && [0, 1, 2, 3, 4, 5].includes(r.rating),
+  trip: r => true,
+  activity: r => isText(r.tripId),
+  booking: r => isText(r.tripId) && isText(r.kind),
+  spot: r => isText(r.tripId),
+  packItem: r => isText(r.tripId),
   meta: () => true
 };
 
@@ -348,7 +353,8 @@ const LABELS = { event: 'Compromissos', habit: 'Hábitos', habitLog: 'Dias de h�
   assessment: 'Avaliações', study: 'Sessões de estudo', topic: 'Matérias', pomodoro: 'Sessões Pomodoro', project: 'Trabalhos',
   task: 'Tarefas', planner: 'Daily Planners', class: 'Atividades do horário', attendance: 'Presenças e faltas',
   workout: 'Treinos', sleep: 'Registos de sono', expense: 'Despesas', income: 'Receitas', recurring: 'Pagamentos recorrentes', budget: 'Orçamentos',
-  goal: 'Objetivos de poupança', person: 'Pessoas', special: 'Datas especiais', list: 'Listas', listItem: 'Itens de listas', book: 'Livros' };
+  goal: 'Objetivos de poupança', person: 'Pessoas', special: 'Datas especiais', list: 'Listas', listItem: 'Itens de listas', book: 'Livros',
+  trip: 'Viagens', activity: 'Atividades de viagem', booking: 'Reservas', spot: 'Locais', packItem: 'Itens de checklist de viagem' };
 const counts = records => Object.entries(LABELS).map(([type, label]) => `${label}: ${records.filter(r => r.type === type).length}`).join('<br>');
 
 $('#settingsBtn').onclick = async () => {

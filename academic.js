@@ -23,7 +23,7 @@ function occurs(c, date) {
 }
 
 /* ---------- Agenda comum: derivada dos registos, sem cópias ---------- */
-async function agenda(from, to) {
+async function agenda(from, to, withTasks) {
   const [events, assessments, studies, projects, classes, courses] = await Promise.all(
     ['event', 'assessment', 'study', 'project', 'class', 'course'].map(t => DB.byType(t)));
   const courseName = id => courses.find(c => c.id === id)?.name;
@@ -42,6 +42,7 @@ async function agenda(from, to) {
       [c.kind, c.room].filter(Boolean).join(' · '), () => attendanceDialog(c, date)));
   }
   await lifeAgenda(from, to, add);
+  await planAgenda(from, to, add, withTasks);
   return items.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 }
 
@@ -114,7 +115,8 @@ async function projectForm(p = {}) {
 async function taskForm(t = {}) {
   recordForm('task', t, 'tarefa',
     field('Tarefa', 'title', t.title, 'text', 'required') + await courseSelect(t.courseId) +
-    field('Data', 'date', t.date, 'date', t.projectId ? '' : 'required') + field('Hora (opcional)', 'time', t.time, 'time'),
+    field('Data (opcional)', 'date', t.date, 'date') + field('Hora (opcional)', 'time', t.time, 'time') +
+    select('Prioridade', 'priority', [['', 'Sem prioridade'], ...same(PRIORITIES)], t.priority) + field('Categoria (opcional)', 'category', t.category),
     { prepare: n => needs(n.title, 'Escreve a tarefa.') });
 }
 function classForm(c = {}) {
