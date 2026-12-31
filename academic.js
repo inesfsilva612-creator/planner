@@ -41,6 +41,7 @@ async function agenda(from, to) {
     classes.filter(c => occurs(c, date)).forEach(c => add(date, c.start, c.name, 'academico',
       [c.kind, c.room].filter(Boolean).join(' · '), () => attendanceDialog(c, date)));
   }
+  await lifeAgenda(from, to, add);
   return items.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 }
 
@@ -216,7 +217,7 @@ function actions(el, records, { create, edit, extra }) {
       b.disabled = true;
       const r = records.find(x => x.id === b.dataset.check);
       await DB.put({ ...r, done: !r.done });
-      return renderAcademic();
+      return render();
     }
     if (b.dataset.edit) return edit(records.find(x => x.id === b.dataset.edit));
     if (extra) await extra(b);

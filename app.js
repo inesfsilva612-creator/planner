@@ -44,7 +44,9 @@ async function render() {
   const route = PILLARS.find(p => p[0] === location.hash.slice(1)) || PILLARS[0];
   document.querySelectorAll('#menu a').forEach(a =>
     a.setAttribute('aria-current', a.hash === '#' + route[0] ? 'page' : 'false'));
+  await materialize();
   if (route[0] === 'academico') return renderAcademic();
+  if (PILLAR_PAGES[route[0]]) return renderPillar(route[0]);
   if (route[0] !== 'dashboard') {
     view.innerHTML = `<section class="card soon"><div class="flower">✿</div><h2>${route[2]}</h2>
       <p>Este pilar ainda não está construído. Chega na Fase ${route[3]}.</p></section>`;
@@ -246,11 +248,13 @@ function eventForm(ev) {
     <label>Data<input type="date" name="date" required value="${esc(ev.date)}"></label>
     <label>Hora (opcional)<input type="time" name="time" value="${esc(ev.time)}"></label>
     <label>Categoria<select name="category">${Object.entries(CATEGORIES).map(([k, v]) =>
-      `<option value="${k}" ${k === ev.category ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`,
+      `<option value="${k}" ${k === ev.category ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label>Local (opcional)<input name="place" maxlength="120" value="${esc(ev.place)}"></label>
+    <label>Observações<textarea class="field" name="notes" rows="3">${esc(ev.notes)}</textarea></label>`,
     async data => {
       const title = data.get('title').trim();
       if (!title) { toast('Escreve um nome.'); return false; }
-      await DB.put({ ...ev, id: ev.id || DB.newId(), type: 'event', title, date: data.get('date'), time: data.get('time'), category: data.get('category') });
+      await DB.put({ ...ev, id: ev.id || DB.newId(), type: 'event', title, date: data.get('date'), time: data.get('time'), category: data.get('category'), place: data.get('place').trim(), notes: data.get('notes').trim() });
     },
     ev.id && (async () => {
       if (!confirm('Eliminar este compromisso?')) return false;
@@ -306,6 +310,18 @@ const VALID = {
   planner: r => isDate(r.date) && Array.isArray(r.priorities),
   class: r => isText(r.name) && isDate(r.from) && isDate(r.to) && r.day >= 0 && r.day <= 6 && isText(r.start) && isText(r.end) && ['once', 'weekly', 'biweekly'].includes(r.freq),
   attendance: r => isDate(r.date) && isText(r.name) && ['pending', 'present', 'absent'].includes(r.status),
+  workout: r => isText(r.sport) && isDate(r.date),
+  sleep: r => isDate(r.date) && isText(r.bed) && isText(r.wake),
+  expense: r => isDate(r.date) && Number.isInteger(r.amount) && isText(r.category),
+  income: r => isDate(r.date) && Number.isInteger(r.amount) && isText(r.source),
+  recurring: r => isText(r.name) && isDate(r.from) && Number.isInteger(r.amount) && Object.hasOwn(EVERY, r.every),
+  budget: r => isText(r.month) && r.limits !== null && typeof r.limits === 'object',
+  goal: r => isText(r.name) && Number.isInteger(r.target) && Array.isArray(r.entries) && r.entries.every(e => isDate(e.date) && Number.isInteger(e.amount)),
+  person: r => isText(r.name),
+  special: r => isText(r.title) && isDate(r.date),
+  list: r => isText(r.name),
+  listItem: r => isText(r.title) && isText(r.listId),
+  book: r => isText(r.title) && isText(r.author) && [0, 1, 2, 3, 4, 5].includes(r.rating),
   meta: () => true
 };
 
@@ -330,7 +346,9 @@ async function exportBackup() {
 
 const LABELS = { event: 'Compromissos', habit: 'Hábitos', habitLog: 'Dias de hábitos concluídos', note: 'Notas', course: 'Cadeiras',
   assessment: 'Avaliações', study: 'Sessões de estudo', topic: 'Matérias', pomodoro: 'Sessões Pomodoro', project: 'Trabalhos',
-  task: 'Tarefas', planner: 'Daily Planners', class: 'Atividades do horário', attendance: 'Presenças e faltas' };
+  task: 'Tarefas', planner: 'Daily Planners', class: 'Atividades do horário', attendance: 'Presenças e faltas',
+  workout: 'Treinos', sleep: 'Registos de sono', expense: 'Despesas', income: 'Receitas', recurring: 'Pagamentos recorrentes', budget: 'Orçamentos',
+  goal: 'Objetivos de poupança', person: 'Pessoas', special: 'Datas especiais', list: 'Listas', listItem: 'Itens de listas', book: 'Livros' };
 const counts = records => Object.entries(LABELS).map(([type, label]) => `${label}: ${records.filter(r => r.type === type).length}`).join('<br>');
 
 $('#settingsBtn').onclick = async () => {
@@ -383,3 +401,5 @@ if (innerWidth >= 900 && innerWidth > innerHeight) setMenu(true);
 render().catch(fail);
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(console.warn);
+// Ao rodar o tablet para a vertical, o menu fecha para não tapar o conteúdo.
+matchMedia('(min-width: 900px)').addEventListener('change', e => { if (!e.matches) setMenu(false); });

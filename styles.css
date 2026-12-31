@@ -125,3 +125,15 @@ summary{min-height:48px;padding-top:12px}
   #print tr,#print li{break-inside:avoid}
   .pre{white-space:pre-wrap}
 }
+
+/* Finanças, Saúde e Biblioteca */
+.chart{display:grid;grid-template-columns:minmax(70px,auto) 1fr;gap:4px 10px;align-items:center}
+.chart small{grid-column:2;margin-bottom:6px}
+.bar.income i{background:var(--azul)}
+.bar.over i{background:var(--cereja)}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:14px}
+.book{display:flex;flex-direction:column;gap:2px;padding:8px;border-bottom:8px solid var(--antigo);overflow-wrap:anywhere;min-width:0}
+.book img,.book .nocover{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px}
+.book .nocover{display:grid;place-items:center;background:var(--rosa);font-size:2.5rem;color:var(--cereja)}
+.stars{color:var(--cereja)}
+h3 button{margin-left:8px}
