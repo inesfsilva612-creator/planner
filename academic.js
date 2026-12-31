@@ -190,7 +190,7 @@ const filters = { history: '', status: '' };
 async function renderAcademic() {
   await flushAll();
   view.innerHTML = `<div class="tabs" role="tablist">${Object.entries(TABS).map(([k, v]) =>
-    `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${v}</button>`).join('')}</div><div id="panel"></div>`;
+    `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${v}</button>`).join('')}</div>${exportButton('academico', tab)}<div id="panel"></div>`;
   $('.tabs').onclick = e => {
     const b = e.target.closest('[data-tab]');
     if (!b) return;
@@ -363,7 +363,7 @@ const PANELS = {
     let plan = saved || { id: 'planner:' + date, type: 'planner', date, priorities: ['', '', ''], notes: '' };
     const mine = tasks.filter(t => t.date === date).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
     const others = [...new Set([...all.map(p => p.date), ...tasks.map(t => t.date).filter(Boolean)])].filter(d => d !== date).sort().reverse();
-    panel.innerHTML = `<section class="card">${head('Daily Planner', '<button data-print>Imprimir / Guardar como PDF</button>')}
+    panel.innerHTML = `<section class="card">${head('Daily Planner')}
         <div class="nav"><button data-move="-1" aria-label="Dia anterior">‹</button><input type="date" value="${date}" aria-label="Data"><button data-move="1" aria-label="Dia seguinte">›</button></div>
         <p class="center">${LONG_DAYS[weekday(toDate(date))]}, ${pt(date)}</p>
         ${others.length ? `<details><summary>Outros planeamentos (${others.length})</summary><div class="row">${others.map(d => `<button data-day="${d}">${pt(d)}</button>`).join('')}</div></details>` : ''}</section>
@@ -387,11 +387,6 @@ const PANELS = {
         if (b.dataset.move) go(addDays(date, Number(b.dataset.move)));
         if (b.dataset.day) go(b.dataset.day);
         if (b.dataset.open) items[b.dataset.open].open();
-        if ('print' in b.dataset) printPage(`Daily Planner · ${pt(date)}`,
-          printList('Prioridades', plan.priorities.filter(Boolean)) +
-          printList('Compromissos', items.map(x => `${x.time} ${x.title} (${x.label})`)) +
-          printList('Tarefas', mine.map(t => `${t.done ? '☑' : '☐'} ${t.time} ${t.title}`)) +
-          `<h2>Observações</h2><p class="pre">${esc(plan.notes) || '—'}</p>`);
       }
     });
   },
@@ -419,7 +414,7 @@ const PANELS = {
     const total = k => byCourse.filter(r => r.status === k).length;
     panel.innerHTML = `<section class="card">${head('Horário semanal', newButton('Atividade'))}
         <div class="nav"><button data-week="-7" aria-label="Semana anterior">‹</button><b>${pt(start)} a ${pt(end)}</b><button data-week="7" aria-label="Semana seguinte">›</button></div>
-        <div class="row"><button data-week="0">Esta semana</button><button data-print>Imprimir / Guardar como PDF</button></div>
+        <div class="row"><button data-week="0">Esta semana</button></div>
         <div class="week">${days.map(d => `<div class="day ${d.date === today ? 'now' : ''}"><h3>${d.name}<small>${pt(d.date).slice(0, 5)}</small></h3>
           ${d.list.map(c => `<button class="lesson ${status(c, d.date)}" style="border-left-color:${esc(courseOf(courses, c.courseId)?.color || '#C57676')}" data-lesson="${esc(c.id)}" data-date="${d.date}">
             <b>${esc(c.start)}–${esc(c.end)}</b> ${esc(c.name)}<small>${esc([c.kind, c.room].filter(Boolean).join(' · '))}<br>${c.mandatory === 'yes' ? 'Obrigatória' : 'Não obrigatória'} · ${STATUS[status(c, d.date)]}</small></button>`).join('') || empty('Livre')}</div>`).join('')}</div></section>
@@ -441,23 +436,10 @@ const PANELS = {
           const r = history.find(x => x.classId === b.dataset.history && x.date === b.dataset.date);
           await attendanceDialog({ ...r, id: undefined }, r.date);
         }
-        if ('print' in b.dataset) printPage(`Horário · ${pt(start)} a ${pt(end)}`,
-          `<table><thead><tr><th>Dia</th><th>Hora</th><th>Aula</th><th>Sala</th><th>Presença</th></tr></thead><tbody>${days.flatMap(d => d.list.map(c =>
-            `<tr><td>${d.name} ${pt(d.date).slice(0, 5)}</td><td>${esc(c.start)}–${esc(c.end)}</td><td>${esc(c.name)}<br>${esc(c.kind)}</td><td>${esc(c.room)}</td><td>${STATUS[status(c, d.date)]}</td></tr>`)).join('') || '<tr><td colspan="5">Sem aulas nesta semana.</td></tr>'}</tbody></table>`);
       }
     });
   }
 };
-
-/* ---------- Impressão / PDF pelo Chrome ---------- */
-const printList = (title, lines) => `<h2>${title}</h2>${lines.length ? `<ul>${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '<p>—</p>'}`;
-async function printPage(title, body) {
-  await flushAll();
-  let box = $('#print');
-  if (!box) document.body.append(box = Object.assign(document.createElement('div'), { id: 'print' }));
-  box.innerHTML = `<h1>✿ ${esc(title)} ✿</h1>${body}`;
-  window.print();
-}
 
 /* ---------- Temporizador (usa a hora do relógio, não conta "tiques") ---------- */
 const timer = { work: 25, rest: 5, courseId: '', phase: 'work', endsAt: null, left: null };

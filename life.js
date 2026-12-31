@@ -363,7 +363,7 @@ async function renderPillar(key) {
   await flushAll();
   const page = PILLAR_PAGES[key], current = view_[key];
   view.innerHTML = `<div class="tabs" role="tablist">${Object.entries(page.tabs).map(([k, v]) =>
-    `<button role="tab" data-tab="${k}" aria-selected="${k === current}">${v}</button>`).join('')}</div><div id="panel"></div>`;
+    `<button role="tab" data-tab="${k}" aria-selected="${k === current}">${v}</button>`).join('')}</div>${exportButton(key, current)}<div id="panel"></div>`;
   $('.tabs').onclick = e => {
     const b = e.target.closest('[data-tab]');
     if (b) { view_[key] = b.dataset.tab; render().catch(fail); }

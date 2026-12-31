@@ -1,6 +1,6 @@
 // Rede primeiro (recebe atualizações), cache como alternativa sem internet.
-const CACHE = 'planner-v4';
-const FILES = ['./', 'index.html', 'styles.css', 'db.js', 'app.js', 'academic.js', 'life.js', 'plan.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'planner-v5';
+const FILES = ['./', 'index.html', 'styles.css', 'db.js', 'app.js', 'academic.js', 'life.js', 'plan.js', 'export.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
