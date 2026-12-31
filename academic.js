@@ -1,7 +1,7 @@
 // Pilar Académico. Usa DB (db.js) e os utilitários de app.js.
-const TABS = { cadeiras: 'Cadeiras', avaliacoes: 'Avaliações', estudo: 'Estudo', materias: 'Matérias', pomodoro: 'Pomodoro',
-  trabalhos: 'Trabalhos', progresso: 'Progresso', planner: 'Daily Planner', horario: 'Horário' };
-const KINDS = ['Frequência', 'Exame', 'Trabalho', 'Entrega'];
+const TABS = { cadeiras: 'Cadeiras', avaliacoes: 'Avaliações e trabalhos', materias: 'Matérias', pomodoro: 'Pomodoro',
+  progresso: 'Progresso', planner: 'Daily Planner', horario: 'Horário' };
+const KINDS = ['Frequência', 'Exame', 'Exame laboratorial', 'Trabalho', 'Entrega'];
 const PRIORITIES = ['Alta', 'Média', 'Baixa'];
 const CLASS_KINDS = ['Teórica', 'Teórico-prática', 'Prática', 'Laboratorial', 'Seminário', 'Outra'];
 const FREQUENCIES = { once: 'Pontual', weekly: 'Semanal', biweekly: 'Quinzenal' };
@@ -87,7 +87,7 @@ function courseForm(c = {}) {
 const assessmentName = a => a.title && a.title !== a.kind ? a.title : '';
 async function assessmentForm(a = {}) {
   recordForm('assessment', a, 'avaliação',
-    select('Tipo', 'kind', same(KINDS), a.kind) + await courseSelect(a.courseId) +
+    select('Tipo', 'kind', same(KINDS.filter(k => k !== 'Trabalho' || a.kind === k)), a.kind) + await courseSelect(a.courseId) +
     field('Nome (opcional)', 'title', a.title) + field('Data', 'date', a.date, 'date', 'required') +
     field('Hora (opcional)', 'time', a.time, 'time'));
 }
@@ -240,6 +240,12 @@ const PANELS = {
   },
 
   async avaliacoes(panel, courses) {
+    panel.innerHTML = '<div class="stack"></div><div class="stack"></div>';
+    await PANELS.listaAvaliacoes(panel.children[0], courses);
+    await PANELS.trabalhos(panel.children[1], courses);
+  },
+
+  async listaAvaliacoes(panel, courses) {
     const list = (await DB.byType('assessment')).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
     const show = items => items.map(a => row(a, a.kind,
       [assessmentName(a), courseOf(courses, a.courseId)?.name || 'Sem cadeira', `${pt(a.date)} ${a.time}`].filter(Boolean).join(' · '),
@@ -249,18 +255,6 @@ const PANELS = {
       ${next.length ? `<ul>${show(next)}</ul>` : empty('Sem avaliações por vir.')}
       ${past.length ? `<details><summary>Anteriores (${past.length})</summary><ul>${show(past)}</ul></details>` : ''}</section>`;
     actions(panel, list, { create: () => assessmentForm(), edit: assessmentForm });
-  },
-
-  async estudo(panel, courses) {
-    const list = (await DB.byType('study')).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    const show = items => items.map(s => row(s, courseOf(courses, s.courseId)?.name || 'Sessão de estudo',
-      [`${pt(s.date)} ${s.time}`, `${s.duration} min`, s.contents, s.goals && 'Objetivos: ' + s.goals].filter(Boolean).join(' · '),
-      courseOf(courses, s.courseId)?.color)).join('');
-    const open = list.filter(s => !s.done), done = list.filter(s => s.done).reverse();
-    panel.innerHTML = `<section class="card">${head('Planeamento de estudo', newButton('Sessão'))}
-      ${open.length ? `<ul>${show(open)}</ul>` : empty('Sem sessões por concluir.')}
-      ${done.length ? `<details><summary>Concluídas (${done.length})</summary><ul>${show(done)}</ul></details>` : ''}</section>`;
-    actions(panel, list, { create: () => studyForm(), edit: studyForm });
   },
 
   async materias(panel, courses) {
@@ -360,7 +354,11 @@ const PANELS = {
 
   async planner(panel, courses) {
     const date = plannerDate || addDays(today, 1);
-    const [saved, tasks, all, items] = await Promise.all([DB.get('planner:' + date), DB.byType('task'), DB.byType('planner'), agenda(date, date)]);
+    const [saved, tasks, all, agendaItems, studies] = await Promise.all([DB.get('planner:' + date), DB.byType('task'), DB.byType('planner'), agenda(date, date), DB.byType('study')]);
+    const items = agendaItems.filter(x => !x.label.startsWith('Sessão de estudo'));
+    studies.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    const studyRow = (s, withDate) => row(s, courseOf(courses, s.courseId)?.name || 'Sessão de estudo',
+      [withDate && pt(s.date), s.time, `${s.duration} min`, s.contents, s.goals && 'Objetivos: ' + s.goals].filter(Boolean).join(' · '), courseOf(courses, s.courseId)?.color);
     let plan = saved || { id: 'planner:' + date, type: 'planner', date, priorities: ['', '', ''], notes: '' };
     const mine = tasks.filter(t => t.date === date).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
     const others = [...new Set([...all.map(p => p.date), ...tasks.map(t => t.date).filter(Boolean)])].filter(d => d !== date).sort().reverse();
@@ -371,6 +369,9 @@ const PANELS = {
       <section class="card">${head('Três prioridades')}${[0, 1, 2].map(i => `<label>${i + 1}.ª<input data-priority="${i}" value="${esc(plan.priorities[i])}"></label>`).join('')}</section>
       <section class="card">${head('Compromissos, aulas e avaliações')}${items.length ? `<ul>${items.map((x, i) =>
         `<li class="item"><button class="main event" data-open="${i}">${esc(x.time)} ${esc(x.title)}<small>${esc(x.label)}</small></button></li>`).join('')}</ul>` : empty('Nada marcado para este dia.')}</section>
+      <section class="card">${head('Estudo', '<button class="soft" data-study>+ Sessão</button>')}
+        ${studies.some(s => s.date === date) ? `<ul>${studies.filter(s => s.date === date).map(s => studyRow(s)).join('')}</ul>` : empty('Sem estudo planeado para este dia.')}
+        ${studies.length ? `<details><summary>Todas as sessões (${studies.length})</summary><ul>${studies.map(s => studyRow(s, true)).join('')}</ul></details>` : ''}</section>
       <section class="card">${head('Tarefas', newButton('Tarefa'))}${mine.length ? `<ul>${mine.map(t => row(t, (t.time ? t.time + ' ' : '') + t.title,
         courseOf(courses, t.courseId)?.name || '', courseOf(courses, t.courseId)?.color)).join('')}</ul>` : empty('Sem tarefas para este dia.')}</section>
       <section class="card notepad">${head('Observações')}<textarea class="field" rows="5" data-notes aria-label="Observações">${esc(plan.notes)}</textarea></section>`;
@@ -382,9 +383,10 @@ const PANELS = {
       queueSave(plan);
     };
     panel.onchange = e => { if (e.target.type === 'date' && e.target.value) go(e.target.value); };
-    actions(panel, mine, {
-      create: () => taskForm({ date }), edit: taskForm,
+    actions(panel, [...mine, ...studies], {
+      create: () => taskForm({ date }), edit: r => r.type === 'study' ? studyForm(r) : taskForm(r),
       extra: async b => {
+        if ('study' in b.dataset) studyForm({ date });
         if (b.dataset.move) go(addDays(date, Number(b.dataset.move)));
         if (b.dataset.day) go(b.dataset.day);
         if (b.dataset.open) items[b.dataset.open].open();

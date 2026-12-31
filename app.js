@@ -328,6 +328,7 @@ const VALID = {
   booking: r => isText(r.tripId) && isText(r.kind),
   spot: r => isText(r.tripId),
   packItem: r => isText(r.tripId),
+  wallet: r => Number.isInteger(r.base),
   meta: () => true
 };
 
@@ -354,7 +355,7 @@ const LABELS = { event: 'Compromissos', habit: 'Hábitos', habitLog: 'Dias de h�
   assessment: 'Avaliações', study: 'Sessões de estudo', topic: 'Matérias', pomodoro: 'Sessões Pomodoro', project: 'Trabalhos',
   task: 'Tarefas', planner: 'Daily Planners', class: 'Atividades do horário', attendance: 'Presenças e faltas',
   workout: 'Treinos', sleep: 'Registos de sono', expense: 'Despesas', income: 'Receitas', recurring: 'Pagamentos recorrentes', budget: 'Orçamentos',
-  goal: 'Objetivos de poupança', person: 'Pessoas', special: 'Datas especiais', list: 'Listas', listItem: 'Itens de listas', book: 'Livros',
+  goal: 'Propósitos de dinheiro', wallet: 'Saldo', person: 'Pessoas', special: 'Datas especiais', list: 'Listas', listItem: 'Itens de listas', book: 'Livros',
   trip: 'Viagens', activity: 'Atividades de viagem', booking: 'Reservas', spot: 'Locais', packItem: 'Itens de checklist de viagem' };
 const counts = records => Object.entries(LABELS).map(([type, label]) => `${label}: ${records.filter(r => r.type === type).length}`).join('<br>');
 

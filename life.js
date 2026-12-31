@@ -15,6 +15,25 @@ const moneyField = (label, name, cents, required = true) => field(label, name, m
 const sum = list => list.reduce((n, x) => n + x.amount, 0);
 const monthName = m => new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' }).format(toDate(m + '-01'));
 
+/* ---------- Saldo: o valor indicado mais os movimentos registados até hoje ---------- */
+const netUntilToday = (incomes, expenses) => sum(incomes.filter(x => x.date <= today)) - sum(expenses.filter(x => x.date <= today));
+async function money() {
+  const [wallet, incomes, expenses, goals] = await Promise.all([DB.get('wallet'), DB.byType('income'), DB.byType('expense'), DB.byType('goal')]);
+  const balance = (wallet?.base || 0) + netUntilToday(incomes, expenses);
+  const separated = goals.reduce((n, g) => n + sum(g.entries), 0);
+  return { wallet, goals, balance, separated, free: balance - separated };
+}
+function walletForm(balance) {
+  openForm('Dinheiro que tenho agora', moneyField('Valor total (€)', 'amount', balance > 0 ? balance : 0, false) +
+    '<p class="empty">Escreve tudo o que tens hoje (conta e carteira). A partir daqui, as receitas somam e as despesas subtraem.</p>',
+    async data => {
+      const text = data.get('amount').trim(), value = text ? parseMoney(text) : 0;
+      if (!needs(Number.isInteger(value), 'Esse valor não é válido.')) return false;
+      const [incomes, expenses] = await Promise.all([DB.byType('income'), DB.byType('expense')]);
+      await DB.put({ id: 'wallet', type: 'wallet', base: value - netUntilToday(incomes, expenses), date: today });
+    });
+}
+
 /* ---------- Pagamentos recorrentes: cada ocorrência gera UMA despesa ---------- */
 function dueDate(r, n) {
   if (r.every === 'weekly') return addDays(r.from, 7 * n);
@@ -114,20 +133,27 @@ async function budgetForm(month, budget, categories) {
     });
 }
 function goalForm(g = {}) {
-  recordForm('goal', g, 'objetivo', field('Nome', 'name', g.name, 'text', 'required') + moneyField('Valor pretendido (€)', 'target', g.target) +
-    field('Data (opcional)', 'date', g.date, 'date'),
-    { prepare: n => { n.entries ||= []; return withAmount(n, 'target') && needs(n.name, 'Escreve um nome.'); } });
+  recordForm('goal', g, 'propósito', field('Para que é o dinheiro?', 'name', g.name, 'text', 'required') +
+    moneyField('Meta a atingir (€, opcional)', 'target', g.target, false) + field('Data da meta (opcional)', 'date', g.date, 'date'),
+    { prepare: n => {
+        n.entries ||= [];
+        n.target = n.target ? parseMoney(n.target) : 0;
+        return needs(Number.isInteger(n.target), 'Esse valor não é válido.') && needs(n.name, 'Escreve o propósito.');
+      }, confirmText: 'Eliminar este propósito? O dinheiro separado volta a ficar livre.' });
 }
 function savingForm(goal, entry = {}) {
-  openForm(entry.id ? 'Editar valor poupado' : 'Registar poupança',
-    moneyField('Valor (€)', 'amount', entry.amount) + field('Data', 'date', entry.date || today, 'date', 'required'),
+  openForm(`${esc(goal.name)}`, select('O que queres fazer?', 'action', [['add', 'Separar dinheiro'], ['take', 'Retirar (volta a ficar livre)']], entry.amount < 0 ? 'take' : 'add') +
+    moneyField('Valor (€)', 'amount', Math.abs(entry.amount || 0)) + field('Data', 'date', entry.date || today, 'date', 'required'),
     async data => {
-      const next = { id: entry.id || DB.newId(), amount: parseMoney(data.get('amount')), date: data.get('date') };
-      if (!needs(next.amount > 0, 'Escreve um valor válido.')) return false;
-      await DB.put({ ...goal, entries: [...goal.entries.filter(e => e.id !== next.id), next] });
+      const value = parseMoney(data.get('amount')), take = data.get('action') === 'take';
+      if (!needs(value > 0, 'Escreve um valor válido.')) return false;
+      const others = goal.entries.filter(e => e.id !== entry.id);
+      if (take && !needs(value <= sum(others), `Só tens ${euro(sum(others))} separados aqui.`)) return false;
+      const next = { id: entry.id || DB.newId(), amount: take ? -value : value, date: data.get('date') };
+      await DB.put({ ...goal, entries: [...others, next] });
     },
     entry.id && (async () => {
-      if (!confirm('Eliminar este valor?')) return false;
+      if (!confirm('Eliminar este movimento?')) return false;
       await DB.put({ ...goal, entries: goal.entries.filter(e => e.id !== entry.id) });
     }));
 }
@@ -172,7 +198,7 @@ function bookForm(b = {}) {
 }
 
 /* ---------- Páginas ---------- */
-const view_ = { saude: 'exercicio', financas: 'despesas', pessoal: 'eventos', week: null, month: null, category: '', sort: 'author', search: '' };
+const view_ = { saude: 'exercicio', financas: 'dinheiro', pessoal: 'eventos', week: null, month: null, category: '', sort: 'author', search: '' };
 const chart = rows => `<div class="chart">${rows.map(([label, value, max, text, cls = '']) =>
   `<span>${esc(label)}</span><div class="bar ${cls}"><i style="width:${max ? Math.min(100, value / max * 100) : 0}%"></i></div><small>${esc(text)}</small>`).join('')}</div>`;
 const simple = (r, title, details, extra = '') => `<li class="item"><button class="main event" data-edit="${esc(r.id)}">${esc(title)}<small>${esc(details)}</small></button>${extra}</li>`;
@@ -223,7 +249,27 @@ const PILLAR_PAGES = {
     }
   } },
 
-  financas: { tabs: { despesas: 'Despesas', receitas: 'Receitas', orcamento: 'Orçamento', poupanca: 'Poupança', recorrentes: 'Recorrentes', resumo: 'Resumo' }, panels: {
+  financas: { tabs: { dinheiro: 'O meu dinheiro', despesas: 'Despesas', receitas: 'Receitas', orcamento: 'Orçamento', recorrentes: 'Recorrentes', resumo: 'Resumo' }, panels: {
+    async dinheiro(panel) {
+      const { wallet, goals, balance, separated, free } = await money();
+      goals.sort(byName);
+      panel.innerHTML = `<section class="card">${head('O meu dinheiro', `<button class="soft" data-wallet>${wallet ? 'Corrigir saldo' : 'Indicar saldo'}</button>`)}
+          ${wallet ? '' : empty('Começa por indicar quanto dinheiro já tens.')}
+          <p>Tenho: <b>${euro(balance)}</b><br>Separado: <b>${euro(separated)}</b><br>Livre para gastar: <b>${euro(free)}</b></p>
+          ${free < 0 ? '<p><b>Atenção: tens mais dinheiro separado do que o saldo.</b></p>' : ''}</section>
+        <section class="card">${head('Dinheiro separado', newButton('Propósito'))}
+          <p class="empty">Separar não é gastar: o dinheiro continua a ser teu. Quando o gastares, regista a despesa e retira o valor aqui.</p></section>` +
+        goals.map(g => `<section class="card">${head(esc(g.name), `<button data-edit="${esc(g.id)}">✎ Editar</button>`)}
+          <p>Separado: <b>${euro(sum(g.entries))}</b>${g.target ? ` de ${euro(g.target)}` : ''}${g.date ? ' · até ' + pt(g.date) : ''}</p>
+          ${g.target ? chart([['Meta', Math.max(0, sum(g.entries)), g.target, Math.round(sum(g.entries) / g.target * 100) + '%']]) : ''}
+          <ul>${[...g.entries].sort((a, b) => b.date.localeCompare(a.date)).map(e => `<li class="item"><button class="main" data-entry="${esc(e.id)}" data-goal="${esc(g.id)}">${e.amount > 0 ? '+' : ''}${euro(e.amount)}<small>${pt(e.date)}</small></button></li>`).join('')}</ul>
+          <div class="row"><button class="soft" data-save="${esc(g.id)}">Separar ou retirar</button></div></section>`).join('');
+      actions(panel, goals, { create: () => goalForm(), edit: goalForm, extra: b => {
+        if ('wallet' in b.dataset) return walletForm(balance);
+        const goal = goals.find(g => g.id === (b.dataset.save || b.dataset.goal));
+        if (goal) savingForm(goal, goal.entries.find(e => e.id === b.dataset.entry));
+      } });
+    },
     async despesas(panel) {
       const all = (await DB.byType('expense')).sort((a, b) => b.date.localeCompare(a.date));
       const month = view_.month || today.slice(0, 7);
@@ -256,19 +302,6 @@ const PILLAR_PAGES = {
       actions(panel, [], { extra: async b => {
         if ('define' in b.dataset) budgetForm(month, budget, categories);
         if ('repeatBudget' in b.dataset) { await DB.put({ ...previous, id: 'budget:' + month, month }); await render(); }
-      } });
-    },
-    async poupanca(panel) {
-      const goals = await DB.byType('goal');
-      panel.innerHTML = `<section class="card">${head('Objetivos de poupança', newButton('Objetivo'))}${goals.length ? '' : empty('Ainda sem objetivos.')}</section>` +
-        goals.map(g => `<section class="card">${head(esc(g.name), `<button data-edit="${esc(g.id)}">✎ Editar</button>`)}
-          ${chart([['Poupado', sum(g.entries), g.target, `${euro(sum(g.entries))} de ${euro(g.target)}`]])}
-          <p>${sum(g.entries) >= g.target ? 'Objetivo alcançado ✿' : 'Faltam ' + euro(g.target - sum(g.entries))}${g.date ? ' · até ' + pt(g.date) : ''}</p>
-          <ul>${[...g.entries].sort((a, b) => b.date.localeCompare(a.date)).map(e => `<li class="item"><button class="main" data-entry="${esc(e.id)}" data-goal="${esc(g.id)}">${euro(e.amount)}<small>${pt(e.date)}</small></button></li>`).join('')}</ul>
-          <div class="row"><button class="soft" data-save="${esc(g.id)}">+ Registar valor</button></div></section>`).join('');
-      actions(panel, goals, { create: () => goalForm(), edit: goalForm, extra: b => {
-        const goal = goals.find(g => g.id === (b.dataset.save || b.dataset.goal));
-        if (goal) savingForm(goal, goal.entries.find(e => e.id === b.dataset.entry));
       } });
     },
     async recorrentes(panel) {

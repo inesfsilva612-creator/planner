@@ -1,7 +1,7 @@
 // Exportação para PDF: escolher conteúdo e período, pré-visualizar e guardar pela impressão do Chrome.
 const REPORT_GROUPS = {
   'Dashboard': { overview: 'Resumo do dia' },
-  'Académico': { daily: 'Daily Planner', timetable: 'Horário', assessments: 'Avaliações', checklists: 'Checklists de matérias', study: 'Planeamento de estudo',
+  'Académico': { daily: 'Daily Planner', timetable: 'Horário', assessments: 'Avaliações e trabalhos', checklists: 'Checklists de matérias', study: 'Planeamento de estudo',
     courses: 'Cadeiras', pomodoro: 'Sessões Pomodoro', projects: 'Trabalhos académicos', progress: 'Progresso académico' },
   'Saúde': { exercise: 'Exercício físico', sleep: 'Sono' },
   'Vida Pessoal': { events: 'Eventos e planos', people: 'Pessoas importantes', lists: 'Listas', library: 'A Minha Biblioteca' },
@@ -9,16 +9,16 @@ const REPORT_GROUPS = {
   'Viagens': { trips: 'As minhas viagens', itinerary: 'Itinerário', tripBudget: 'Orçamento da viagem', tripChecklist: 'Checklist da viagem', bookings: 'Reservas', spots: 'Locais a visitar' },
   'Hábitos': { tracker: 'Habit Tracker mensal', habitHistory: 'Histórico de hábitos', habits: 'Lista de hábitos' },
   'Finanças': { summary: 'Resumo financeiro', expenses: 'Despesas', incomes: 'Receitas',
-    budget: 'Orçamento mensal', savings: 'Objetivos de poupança', recurring: 'Despesas recorrentes' }
+    budget: 'Orçamento mensal', savings: 'O meu dinheiro', recurring: 'Despesas recorrentes' }
 };
 const REPORT_NAMES = Object.assign({}, ...Object.values(REPORT_GROUPS));
 // Separador da aplicação -> relatório proposto.
 const TAB_REPORT = {
   dashboard: { home: 'overview' },
-  academico: { cadeiras: 'courses', avaliacoes: 'assessments', estudo: 'study', materias: 'checklists', pomodoro: 'pomodoro', trabalhos: 'projects',
+  academico: { cadeiras: 'courses', avaliacoes: 'assessments', materias: 'checklists', pomodoro: 'pomodoro', 
     progresso: 'progress', planner: 'daily', horario: 'timetable' },
   saude: { exercicio: 'exercise', sono: 'sleep' },
-  financas: { despesas: 'expenses', receitas: 'incomes', orcamento: 'budget', poupanca: 'savings', recorrentes: 'recurring', resumo: 'summary' },
+  financas: { dinheiro: 'savings', despesas: 'expenses', receitas: 'incomes', orcamento: 'budget', recorrentes: 'recurring', resumo: 'summary' },
   pessoal: { eventos: 'events', pessoas: 'people', listas: 'lists', biblioteca: 'library' },
   habitos: { tracker: 'tracker', lista: 'habits', estatisticas: 'habitHistory' },
   organizacao: { agenda: 'calendar', tarefas: 'tasks', semana: 'week', notas: 'notes' },
@@ -124,8 +124,10 @@ const EXTRA_REPORTS = {
       }));
   },
   async savings() {
-    return (await DB.byType('goal')).map(g => section(g.name, `<p>Poupado: <b>${euro(sum(g.entries))}</b> de ${euro(g.target)}${g.date ? ' · até ' + pt(g.date) : ''}</p>` +
-      table(['Data', 'Valor'], [...g.entries].sort(byWhen).map(e => [pt(e.date), euro(e.amount)])))).join('') || '<p>Sem objetivos.</p>';
+    const { goals, balance, separated, free } = await money();
+    return table(['Tenho', 'Separado', 'Livre'], [[euro(balance), euro(separated), euro(free)]]) +
+      goals.sort(byName).map(g => section(g.name, `<p>Separado: <b>${euro(sum(g.entries))}</b>${g.target ? ' de ' + euro(g.target) : ''}${g.date ? ' · até ' + pt(g.date) : ''}</p>` +
+        table(['Data', 'Valor'], [...g.entries].sort(byWhen).map(e => [pt(e.date), euro(e.amount)])))).join('');
   },
   async recurring() {
     return table(['Nome', 'Valor', 'Categoria', 'Frequência', 'Início', 'Fim'], (await DB.byType('recurring')).sort(byName)
@@ -185,7 +187,9 @@ async function buildReport(key, o) {
     html = table(['Dia', 'Hora', 'Aula', 'Sala', 'Presença'], rows);
   } else if (key === 'assessments') {
     const list = (await DB.byType('assessment')).filter(a => inPeriod(a.date, o)).sort(byWhen);
-    html = table(['Data', 'Hora', 'Tipo', 'Nome', 'Cadeira'], list.map(a => [pt(a.date), a.time, a.kind, assessmentName(a), course(a.courseId)]));
+    html = table(['Data', 'Hora', 'Tipo', 'Nome', 'Cadeira'], list.map(a => [pt(a.date), a.time, a.kind, assessmentName(a), course(a.courseId)])) +
+      section('Trabalhos', table(['Prazo', 'Trabalho', 'Cadeira', 'Modalidade'], (await DB.byType('project')).filter(p => !p.date || inPeriod(p.date, o)).sort(byWhen)
+        .map(p => [p.date ? pt(p.date) : '', p.title, course(p.courseId), p.mode])));
   } else if (key === 'study') {
     const list = (await DB.byType('study')).filter(s => inPeriod(s.date, o)).sort(byWhen);
     html = table(['', 'Data', 'Cadeira', 'Min.', 'Conteúdos e objetivos'], list.map(s => [mark(s.done), `${pt(s.date)} ${s.time}`, course(s.courseId), s.duration,
