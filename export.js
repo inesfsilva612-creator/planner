@@ -206,7 +206,7 @@ async function buildReport(key, o) {
     }).join('') || '<p>Sem cadeiras.</p>';
   } else if (key === 'calendar') {
     const from = o.month + '-01', to = addDays(shiftMonth(o.month, 1) + '-01', -1);
-    const items = await agenda(from, to, true);
+    const items = await agenda(from, to);
     const cells = [...Array(weekday(toDate(from))).fill(''), ...datesBetween(from, to)];
     while (cells.length % 7) cells.push('');
     subtitle = monthName(o.month);

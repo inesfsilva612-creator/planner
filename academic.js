@@ -24,8 +24,8 @@ function occurs(c, date) {
 
 /* ---------- Agenda comum: derivada dos registos, sem cópias ---------- */
 async function agenda(from, to, withTasks) {
-  const [events, assessments, studies, projects, classes, courses, topics] = await Promise.all(
-    ['event', 'assessment', 'study', 'project', 'class', 'course', 'topic'].map(t => DB.byType(t)));
+  const [events, assessments, projects, classes, courses] = await Promise.all(
+    ['event', 'assessment', 'project', 'class', 'course'].map(t => DB.byType(t)));
   const courseName = id => courses.find(c => c.id === id)?.name;
   const items = [];
   const add = (date, time, title, category, label, open) => {
@@ -34,8 +34,6 @@ async function agenda(from, to, withTasks) {
   events.forEach(e => add(e.date, e.time, e.title, e.category, CATEGORIES[e.category] || 'Geral', () => eventForm(e)));
   assessments.forEach(a => add(a.date, a.time, (a.done ? '✓ ' : '') + a.kind, 'academico',
     [assessmentName(a), courseName(a.courseId)].filter(Boolean).join(' · ') || 'Académico', () => assessmentForm(a)));
-  studies.forEach(s => add(s.date, s.time, (s.done ? '✓ ' : '') + 'Estudo: ' + studyTitle(s, topics), 'academico',
-    `Sessão de estudo · ${s.duration} min`, () => studyForm(s)));
   projects.forEach(p => add(p.date, '', (p.done ? '✓ ' : '') + p.title, 'academico', 'Prazo de trabalho', () => projectForm(p)));
   for (let date = from; date <= to; date = addDays(date, 1)) {
     classes.filter(c => occurs(c, date)).forEach(c => add(date, c.start, c.name, 'academico',

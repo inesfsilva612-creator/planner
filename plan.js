@@ -83,12 +83,11 @@ const taskDetails = (t, courses) => [t.date && pt(t.date), t.time, t.category,
 
 const organizationPanels = {
   async agenda(panel) {
-    const AGENDA_CATEGORIES = { ...CATEGORIES, tarefa: 'Tarefas' };
-    COLORS.tarefa = '#6b8f71';
+    const AGENDA_CATEGORIES = CATEGORIES;
     const day = view_.day || today, month = day.slice(0, 7), mode = view_.mode;
     const from = mode === 'month' ? month + '-01' : mode === 'week' ? monday(day) : day;
     const to = mode === 'month' ? addDays(shiftMonth(month, 1) + '-01', -1) : mode === 'week' ? addDays(from, 6) : day;
-    const items = (await agenda(from, to, true)).filter(x => !view_.filter || x.category === view_.filter);
+    const items = (await agenda(from, to)).filter(x => !view_.filter || x.category === view_.filter);
     const entry = (x, i) => `<li class="item"><button class="main event" data-open="${i}" style="border-left-color:${COLORS[x.category] || COLORS.geral}">
       ${esc(x.title)}<small>${esc([x.time, x.label, AGENDA_CATEGORIES[x.category]].filter(Boolean).join(' · '))}</small></button></li>`;
     const dayList = date => list(items.map((x, i) => x.date === date ? entry(x, i) : '').filter(Boolean), 'Nada marcado.');

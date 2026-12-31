@@ -1,5 +1,5 @@
 // Rede primeiro (recebe atualizações), cache como alternativa sem internet.
-const CACHE = 'planner-v9';
+const CACHE = 'planner-v10';
 const FILES = ['./', 'index.html', 'styles.css', 'db.js', 'app.js', 'academic.js', 'life.js', 'plan.js', 'export.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
