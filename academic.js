@@ -32,8 +32,8 @@ async function agenda(from, to, withTasks) {
     if (date && date >= from && date <= to) items.push({ date, time: time || '', title, category, label, open });
   };
   events.forEach(e => add(e.date, e.time, e.title, e.category, CATEGORIES[e.category] || 'Geral', () => eventForm(e)));
-  assessments.forEach(a => add(a.date, a.time, (a.done ? '✓ ' : '') + a.title, 'academico',
-    [a.kind, courseName(a.courseId)].filter(Boolean).join(' · '), () => assessmentForm(a)));
+  assessments.forEach(a => add(a.date, a.time, (a.done ? '✓ ' : '') + a.kind, 'academico',
+    [assessmentName(a), courseName(a.courseId)].filter(Boolean).join(' · ') || 'Académico', () => assessmentForm(a)));
   studies.forEach(s => add(s.date, s.time, (s.done ? '✓ ' : '') + 'Estudo: ' + (courseName(s.courseId) || s.contents || 'sessão'), 'academico',
     `Sessão de estudo · ${s.duration} min`, () => studyForm(s)));
   projects.forEach(p => add(p.date, '', (p.done ? '✓ ' : '') + p.title, 'academico', 'Prazo de trabalho', () => projectForm(p)));
@@ -83,12 +83,13 @@ function courseForm(c = {}) {
       confirmText: 'Eliminar esta cadeira e a respetiva lista de matérias? Avaliações, aulas e outros registos mantêm-se, sem cadeira.',
       onDelete: async () => DB.remove(c.id, ...(await DB.byType('topic')).filter(t => t.courseId === c.id).map(t => t.id)) });
 }
+// O nome só aparece se disser algo além do tipo.
+const assessmentName = a => a.title && a.title !== a.kind ? a.title : '';
 async function assessmentForm(a = {}) {
   recordForm('assessment', a, 'avaliação',
     select('Tipo', 'kind', same(KINDS), a.kind) + await courseSelect(a.courseId) +
-    field('Nome', 'title', a.title, 'text', 'required') + field('Data', 'date', a.date, 'date', 'required') +
-    field('Hora (opcional)', 'time', a.time, 'time') + select('Prioridade', 'priority', same(PRIORITIES), a.priority || 'Média'),
-    { prepare: n => needs(n.title, 'Escreve um nome.') });
+    field('Nome (opcional)', 'title', a.title) + field('Data', 'date', a.date, 'date', 'required') +
+    field('Hora (opcional)', 'time', a.time, 'time'));
 }
 async function studyForm(s = {}) {
   recordForm('study', s, 'sessão de estudo',
@@ -240,8 +241,8 @@ const PANELS = {
 
   async avaliacoes(panel, courses) {
     const list = (await DB.byType('assessment')).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    const show = items => items.map(a => row(a, a.title,
-      `${a.kind} · ${courseOf(courses, a.courseId)?.name || 'Sem cadeira'} · ${pt(a.date)} ${a.time} · Prioridade ${a.priority.toLowerCase()}`,
+    const show = items => items.map(a => row(a, a.kind,
+      [assessmentName(a), courseOf(courses, a.courseId)?.name || 'Sem cadeira', `${pt(a.date)} ${a.time}`].filter(Boolean).join(' · '),
       courseOf(courses, a.courseId)?.color)).join('');
     const next = list.filter(a => a.date >= today), past = list.filter(a => a.date < today).reverse();
     panel.innerHTML = `<section class="card">${head('Avaliações e prazos', newButton('Avaliação'))}

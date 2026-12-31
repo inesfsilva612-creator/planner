@@ -59,6 +59,7 @@ async function render() {
 async function renderDashboard() {
   view.innerHTML = `
     <h2 class="date" id="date"></h2>
+    ${exportButton('dashboard', 'home')}
     <div class="grid">
       <div class="col">
         <section class="card calendar" id="calendar"></section>
@@ -301,7 +302,7 @@ const VALID = {
   habitLog: r => isText(r.habitId) && isDate(r.date),
   note: r => isText(r.text) && isText(r.createdAt) && !isNaN(Date.parse(r.createdAt)),
   course: r => isText(r.name) && isText(r.year) && /^#[0-9a-f]{6}$/i.test(r.color),
-  assessment: r => isText(r.title) && isText(r.kind) && isText(r.priority) && isDate(r.date),
+  assessment: r => isText(r.title) && isText(r.kind) && isDate(r.date),
   study: r => isDate(r.date),
   topic: r => isText(r.title) && isText(r.courseId),
   pomodoro: r => isDate(r.date) && Number.isFinite(r.minutes),

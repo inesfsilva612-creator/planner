@@ -1,19 +1,28 @@
 // Exportação para PDF: escolher conteúdo e período, pré-visualizar e guardar pela impressão do Chrome.
 const REPORT_GROUPS = {
-  'Académico': { daily: 'Daily Planner', timetable: 'Horário', assessments: 'Avaliações', checklists: 'Checklists de matérias', study: 'Planeamento de estudo' },
+  'Dashboard': { overview: 'Resumo do dia' },
+  'Académico': { daily: 'Daily Planner', timetable: 'Horário', assessments: 'Avaliações', checklists: 'Checklists de matérias', study: 'Planeamento de estudo',
+    courses: 'Cadeiras', pomodoro: 'Sessões Pomodoro', projects: 'Trabalhos académicos', progress: 'Progresso académico' },
+  'Saúde': { exercise: 'Exercício físico', sleep: 'Sono' },
+  'Vida Pessoal': { events: 'Eventos e planos', people: 'Pessoas importantes', lists: 'Listas', library: 'A Minha Biblioteca' },
   'Organização': { calendar: 'Calendário mensal', week: 'Planeamento semanal', tasks: 'Tarefas', notes: 'Notas selecionadas' },
-  'Viagens': { itinerary: 'Itinerário', tripBudget: 'Orçamento da viagem', tripChecklist: 'Checklist da viagem', bookings: 'Reservas', spots: 'Locais a visitar' },
-  'Hábitos': { tracker: 'Habit Tracker mensal', habitHistory: 'Histórico de hábitos' },
-  'Finanças': { summary: 'Resumo financeiro', expenses: 'Despesas', incomes: 'Receitas' }
+  'Viagens': { trips: 'As minhas viagens', itinerary: 'Itinerário', tripBudget: 'Orçamento da viagem', tripChecklist: 'Checklist da viagem', bookings: 'Reservas', spots: 'Locais a visitar' },
+  'Hábitos': { tracker: 'Habit Tracker mensal', habitHistory: 'Histórico de hábitos', habits: 'Lista de hábitos' },
+  'Finanças': { summary: 'Resumo financeiro', expenses: 'Despesas', incomes: 'Receitas',
+    budget: 'Orçamento mensal', savings: 'Objetivos de poupança', recurring: 'Despesas recorrentes' }
 };
 const REPORT_NAMES = Object.assign({}, ...Object.values(REPORT_GROUPS));
 // Separador da aplicação -> relatório proposto.
 const TAB_REPORT = {
-  academico: { avaliacoes: 'assessments', estudo: 'study', materias: 'checklists', planner: 'daily', horario: 'timetable' },
-  habitos: { tracker: 'tracker', estatisticas: 'habitHistory' },
+  dashboard: { home: 'overview' },
+  academico: { cadeiras: 'courses', avaliacoes: 'assessments', estudo: 'study', materias: 'checklists', pomodoro: 'pomodoro', trabalhos: 'projects',
+    progresso: 'progress', planner: 'daily', horario: 'timetable' },
+  saude: { exercicio: 'exercise', sono: 'sleep' },
+  financas: { despesas: 'expenses', receitas: 'incomes', orcamento: 'budget', poupanca: 'savings', recorrentes: 'recurring', resumo: 'summary' },
+  pessoal: { eventos: 'events', pessoas: 'people', listas: 'lists', biblioteca: 'library' },
+  habitos: { tracker: 'tracker', lista: 'habits', estatisticas: 'habitHistory' },
   organizacao: { agenda: 'calendar', tarefas: 'tasks', semana: 'week', notas: 'notes' },
-  viagens: { itinerario: 'itinerary', orcamento: 'tripBudget', checklist: 'tripChecklist', reservas: 'bookings', locais: 'spots' },
-  financas: { despesas: 'expenses', receitas: 'incomes', resumo: 'summary' }
+  viagens: { viagens: 'trips', itinerario: 'itinerary', orcamento: 'tripBudget', checklist: 'tripChecklist', reservas: 'bookings', locais: 'spots' }
 };
 function exportButton(pillar, current) {
   const report = TAB_REPORT[pillar]?.[current];
@@ -34,7 +43,8 @@ const monthStart = () => today.slice(0, 7) + '-01';
 const monthEnd = () => addDays(shiftMonth(today.slice(0, 7), 1) + '-01', -1);
 const PERIOD = { timetable: () => [weekStart || monday(today), addDays(weekStart || monday(today), 6)], assessments: () => [today, addDays(today, 180)],
   study: () => [monthStart(), monthEnd()], tasks: () => [monthStart(), monthEnd()], summary: () => [monthStart(), monthEnd()],
-  expenses: () => [monthStart(), monthEnd()], incomes: () => [monthStart(), monthEnd()], habitHistory: () => [shiftMonth(today.slice(0, 7), -2) + '-01', today] };
+  expenses: () => [monthStart(), monthEnd()], pomodoro: () => [monthStart(), monthEnd()],
+  exercise: () => [monthStart(), monthEnd()], sleep: () => [monthStart(), monthEnd()], incomes: () => [monthStart(), monthEnd()], habitHistory: () => [shiftMonth(today.slice(0, 7), -2) + '-01', today] };
 const TRIP_REPORTS = ['itinerary', 'tripBudget', 'tripChecklist', 'bookings', 'spots'];
 
 async function reportOptions(key) {
@@ -42,6 +52,7 @@ async function reportOptions(key) {
     const [from, to] = PERIOD[key]();
     return field('De', 'from', from, 'date') + field('Até', 'to', to, 'date');
   }
+  if (key === 'budget') return field('Mês', 'month', view_.month || today.slice(0, 7), 'month');
   if (key === 'daily') return field('Dia', 'date', plannerDate || addDays(today, 1), 'date');
   if (key === 'week') return field('Um dia da semana pretendida', 'date', view_.planWeek || today, 'date');
   if (key === 'calendar') return field('Mês', 'month', (view_.day || today).slice(0, 7), 'month');
@@ -61,6 +72,91 @@ async function reportOptions(key) {
   return '';
 }
 
+/* ---------- Relatórios das restantes abas ---------- */
+const EXTRA_REPORTS = {
+  async overview() {
+    const [items, habits, logs, notes] = await Promise.all([agenda(today, addDays(today, 6)), DB.byType('habit'), DB.byType('habitLog'), DB.byType('note')]);
+    const done = new Set(logs.filter(l => l.date === today).map(l => l.habitId));
+    return section('Próximos 7 dias', table(['Data', 'Hora', 'Nome', 'Tipo'], items.map(x => [pt(x.date), x.time, x.title, x.label]))) +
+      section('Hábitos de hoje', table(['', 'Hábito'], habits.filter(h => isDue(h, toDate(today))).sort(byName).map(h => [mark(done.has(h.id)), h.name]))) +
+      section('Notas rápidas', table(['Nota'], notes.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(n => [[n.title, n.text].filter(Boolean).join('\n')])));
+  },
+  async courses() {
+    const list = (await DB.byType('course')).sort((a, b) => b.year.localeCompare(a.year) || a.semester.localeCompare(b.semester) || byName(a, b));
+    return table(['Ano letivo', 'Semestre', 'Cadeira'], list.map(c => [c.year, c.semester === 'A' ? 'Anual' : c.semester + '.º', c.name]));
+  },
+  async pomodoro(o) {
+    const [all, courses] = await Promise.all([DB.byType('pomodoro'), DB.byType('course')]);
+    const list = all.filter(p => inPeriod(p.date, o)).sort(byWhen);
+    return table(['Data', 'Cadeira', 'Minutos'], list.map(p => [pt(p.date), courses.find(c => c.id === p.courseId)?.name, p.minutes])) +
+      `<p><b>${list.length} sessões · ${list.reduce((n, p) => n + p.minutes, 0)} min</b></p>`;
+  },
+  async projects() {
+    const [projects, tasks, courses] = await Promise.all(['project', 'task', 'course'].map(t => DB.byType(t)));
+    return projects.sort(byWhen).map(p => section(p.title, `<p>${cell([p.mode, courses.find(c => c.id === p.courseId)?.name, p.date && 'Prazo ' + pt(p.date), p.members].filter(Boolean).join(' · '))}</p>` +
+      table(['', 'Tarefa', 'Data'], tasks.filter(t => t.projectId === p.id).map(t => [mark(t.done), t.title, t.date ? pt(t.date) : ''])))).join('') || '<p>Sem trabalhos.</p>';
+  },
+  async progress() {
+    const [courses, topics, studies, pomodoros] = await Promise.all(['course', 'topic', 'study', 'pomodoro'].map(t => DB.byType(t)));
+    const line = (name, mine) => {
+      const t = mine(topics), s = mine(studies), p = mine(pomodoros);
+      return [name, `${t.filter(x => x.done).length} de ${t.length}`, `${s.filter(x => x.done).length} de ${s.length}`, `${p.length} (${p.reduce((n, x) => n + x.minutes, 0)} min)`];
+    };
+    return table(['Cadeira', 'Matérias estudadas', 'Sessões concluídas', 'Pomodoro'],
+      [line('Total', l => l), ...courses.sort(byName).map(c => line(`${c.name} (${c.year})`, l => l.filter(x => x.courseId === c.id)))]);
+  },
+  async exercise(o) {
+    const list = (await DB.byType('workout')).filter(w => inPeriod(w.date, o)).sort(byWhen);
+    return table(['Data', 'Hora', 'Modalidade', 'Minutos', 'Realizado'], list.map(w => [pt(w.date), w.time, w.sport, w.duration, mark(w.done)]));
+  },
+  async sleep(o) {
+    const list = (await DB.byType('sleep')).filter(s => inPeriod(s.date, o)).sort(byWhen);
+    return table(['Data', 'Deitar', 'Acordar', 'Duração'], list.map(s => [pt(s.date), s.bed, s.wake, hours(sleepMinutes(s))]));
+  },
+  async budget(o) {
+    const [budget, expenses] = await Promise.all([DB.get('budget:' + o.month), DB.byType('expense')]);
+    const spent = expenses.filter(e => e.date.startsWith(o.month)), limits = budget?.limits || {};
+    const categories = [...new Set([...Object.keys(limits), ...spent.map(e => e.category)])];
+    return `<p><b>${esc(monthName(o.month))}</b><br>Gasto: ${euro(sum(spent))}${budget?.total ? `<br>Orçamento: ${euro(budget.total)}<br>Disponível: ${euro(budget.total - sum(spent))}` : ''}</p>` +
+      table(['Categoria', 'Limite', 'Gasto', 'Disponível'], categories.map(c => {
+        const used = sum(spent.filter(e => e.category === c));
+        return [c, limits[c] ? euro(limits[c]) : '—', euro(used), limits[c] ? euro(limits[c] - used) : '—'];
+      }));
+  },
+  async savings() {
+    return (await DB.byType('goal')).map(g => section(g.name, `<p>Poupado: <b>${euro(sum(g.entries))}</b> de ${euro(g.target)}${g.date ? ' · até ' + pt(g.date) : ''}</p>` +
+      table(['Data', 'Valor'], [...g.entries].sort(byWhen).map(e => [pt(e.date), euro(e.amount)])))).join('') || '<p>Sem objetivos.</p>';
+  },
+  async recurring() {
+    return table(['Nome', 'Valor', 'Categoria', 'Frequência', 'Início', 'Fim'], (await DB.byType('recurring')).sort(byName)
+      .map(r => [r.name, euro(r.amount), r.category, EVERY[r.every], pt(r.from), r.to ? pt(r.to) : '']));
+  },
+  async events() {
+    return table(['Data', 'Hora', 'Evento', 'Local', 'Observações'], (await DB.byType('event')).filter(e => e.category === 'pessoal').sort(byWhen)
+      .map(e => [pt(e.date), e.time, e.title, e.place, e.notes]));
+  },
+  async people() {
+    const [people, specials] = await Promise.all([DB.byType('person'), DB.byType('special')]);
+    return table(['Nome', 'Aniversário', 'Datas especiais', 'Notas'], people.sort(byName).map(p => [p.name, p.birthday ? pt(p.birthday) : '',
+      specials.filter(s => s.personId === p.id).map(s => `${s.title}: ${pt(s.date)}`).join('\n'), p.notes]));
+  },
+  async lists() {
+    const [lists, items] = await Promise.all([DB.byType('list'), DB.byType('listItem')]);
+    return lists.sort(byName).map(l => section(l.name, table(['', 'Item', 'Categoria'], items.filter(i => i.listId === l.id).map(i => [mark(i.done), i.title, i.category])))).join('') || '<p>Sem listas.</p>';
+  },
+  async library() {
+    return table(['Título', 'Autoria', 'Género', 'Concluído', 'Avaliação'], (await DB.byType('book')).sort((a, b) => a.author.localeCompare(b.author, 'pt'))
+      .map(b => [b.title, b.author, b.genre, b.finished ? pt(b.finished) : '', '★'.repeat(b.rating)]));
+  },
+  async habits() {
+    return table(['Hábito', 'Categoria', 'Frequência'], (await DB.byType('habit')).sort(byName).map(h => [h.name, h.category, frequencyText(h)]));
+  },
+  async trips() {
+    return table(['Viagem', 'Destino', 'Partida', 'Regresso'], (await DB.byType('trip')).sort((a, b) => (a.from || '9999').localeCompare(b.from || '9999'))
+      .map(t => [tripName(t), t.destination, t.from ? pt(t.from) : '', t.to ? pt(t.to) : '']));
+  }
+};
+
 /* ---------- Conteúdo ---------- */
 async function buildReport(key, o) {
   if ('from' in o && (!o.from || !o.to || o.to < o.from || o.to > addDays(o.from, 1100))) throw new Error('Escolhe um período válido (até 3 anos).');
@@ -70,7 +166,9 @@ async function buildReport(key, o) {
   const period = o.from ? `${pt(o.from)} a ${pt(o.to)}` : '';
   let subtitle = period, html = '';
 
-  if (key === 'daily') {
+  if (EXTRA_REPORTS[key]) {
+    html = await EXTRA_REPORTS[key](o);
+  } else if (key === 'daily') {
     const [plan, tasks, items] = await Promise.all([DB.get('planner:' + o.date), DB.byType('task'), agenda(o.date, o.date)]);
     subtitle = `${LONG_DAYS[weekday(toDate(o.date))]}, ${pt(o.date)}`;
     html = section('Prioridades', table(['#', 'Prioridade'], (plan?.priorities || []).map((p, i) => [i + 1, p]).filter(r => r[1]))) +
@@ -87,7 +185,7 @@ async function buildReport(key, o) {
     html = table(['Dia', 'Hora', 'Aula', 'Sala', 'Presença'], rows);
   } else if (key === 'assessments') {
     const list = (await DB.byType('assessment')).filter(a => inPeriod(a.date, o)).sort(byWhen);
-    html = table(['Data', 'Hora', 'Avaliação', 'Cadeira', 'Prioridade'], list.map(a => [pt(a.date), a.time, `${a.kind}: ${a.title}`, course(a.courseId), a.priority]));
+    html = table(['Data', 'Hora', 'Tipo', 'Nome', 'Cadeira'], list.map(a => [pt(a.date), a.time, a.kind, assessmentName(a), course(a.courseId)]));
   } else if (key === 'study') {
     const list = (await DB.byType('study')).filter(s => inPeriod(s.date, o)).sort(byWhen);
     html = table(['', 'Data', 'Cadeira', 'Min.', 'Conteúdos e objetivos'], list.map(s => [mark(s.done), `${pt(s.date)} ${s.time}`, course(s.courseId), s.duration,
