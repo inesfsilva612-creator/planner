@@ -1,0 +1,88 @@
+:root{
+  --azul:#7FA3B3; --cereja:#923E3E; --rosa:#FFB7BF; --ceu:#C3DCE0; --antigo:#C57676; --creme:#F8F6E5;
+  --tinta:#4a3232; --papel:#fffdf4; --sombra:0 3px 12px rgba(146,62,62,.10);
+  --serif:"Playfair Display","Cormorant Garamond",Georgia,"Noto Serif",serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--creme);color:var(--tinta);font:17px/1.45 Georgia,"Noto Serif",serif;overflow-x:hidden}
+h1,h2,h3{font-family:var(--serif);color:var(--cereja);margin:0;font-weight:600}
+h1{font-size:1.5rem;font-style:italic;flex:1;text-align:center}
+h2{font-size:1.3rem}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:48px;min-width:48px;border:1px solid var(--antigo);border-radius:14px;background:var(--papel);cursor:pointer;padding:8px 16px;touch-action:manipulation}
+button.primary{background:var(--cereja);border-color:var(--cereja);color:var(--creme)}
+button.soft{background:var(--rosa);border-color:var(--rosa)}
+button.danger{color:var(--cereja);border-style:dashed}
+.icon-btn{border:0;background:transparent;font-size:1.6rem;color:var(--cereja);padding:0}
+:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
+
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--papel)}
+.band{height:22px;background:
+  radial-gradient(circle at 11px 11px,var(--cereja) 0 4px,transparent 5px) 0 0/34px 22px,var(--azul);
+  border-block:3px solid var(--rosa)}
+
+#menu{position:fixed;z-index:20;top:0;bottom:0;left:0;width:260px;padding:16px 12px;overflow-y:auto;
+  background:var(--papel);border-right:8px solid var(--rosa);box-shadow:var(--sombra);
+  transform:translateX(-105%);visibility:hidden;transition:transform .2s,visibility .2s}
+#menu a{display:flex;gap:12px;align-items:center;min-height:52px;padding:8px 14px;margin-bottom:4px;border-radius:14px;color:inherit;text-decoration:none}
+#menu a[aria-current=page]{background:var(--ceu);color:var(--cereja);font-weight:bold}
+#menu button{width:100%;margin-bottom:12px}
+body.open #menu{transform:none;visibility:visible}
+#backdrop{position:fixed;inset:0;z-index:10;background:rgba(74,50,50,.3);display:none}
+body.open #backdrop{display:block}
+@media (min-width:900px){
+  body.open #backdrop{display:none}
+  body.open header,body.open .band,body.open main{margin-left:260px}
+}
+
+main{padding:16px;max-width:1100px;margin-inline:auto}
+body.open main{max-width:none}
+.date{text-align:center;font-size:1.45rem;margin:4px 0 16px}
+.grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:900px) and (orientation:landscape){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+}
+.col{display:grid;gap:16px;min-width:0}
+.card{background:var(--papel);border-radius:20px;box-shadow:var(--sombra);padding:16px;border:1px solid #eee3cf;min-width:0}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+
+.calendar{background:var(--ceu);width:100%;max-width:520px;margin-inline:auto;aspect-ratio:1;display:flex;flex-direction:column}
+.calendar h2{text-align:center;flex:1}
+.calendar h2::first-letter{text-transform:uppercase}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:1fr;gap:4px;flex:1;text-align:center}
+.days b{align-self:center;color:var(--cereja)}
+.days button{min-width:0;min-height:40px;padding:0;border:0;background:var(--papel);border-radius:12px}
+.days button.today{background:var(--cereja);color:var(--creme);font-weight:bold}
+
+ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.item{display:flex;align-items:center;gap:8px}
+.item .main{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.item small{display:block;opacity:.8}
+.event{border-left:8px solid var(--antigo)}
+.check{width:48px;height:48px;border-radius:50%;flex:none;border:3px solid var(--c);padding:0}
+.check[aria-pressed=true]{background:var(--c);color:#fff}
+.empty{margin:4px 0;font-style:italic;opacity:.75}
+
+.notepad{background:#fffbe8;border-top:12px double var(--antigo)}
+.note textarea{width:100%;min-height:104px;resize:vertical;border:0;line-height:28px;padding:0 8px;border-radius:8px;
+  background:repeating-linear-gradient(transparent 0 27px,var(--ceu) 27px 28px);background-attachment:local}
+.note .row{justify-content:space-between;align-items:center;margin:0}
+
+dialog{border:0;border-radius:22px;background:var(--creme);color:var(--tinta);width:min(520px,calc(100vw - 24px));padding:20px;box-shadow:0 10px 40px rgba(74,50,50,.35)}
+dialog::backdrop{background:rgba(74,50,50,.35)}
+label{display:block;margin-top:12px}
+input:not([type=checkbox]):not([type=color]),select,textarea.field{width:100%;min-height:48px;border:1px solid var(--azul);border-radius:12px;background:var(--papel);padding:8px 12px}
+input[type=color]{width:80px;height:48px;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.weekdays label{margin:0;display:flex;gap:6px;align-items:center;min-height:48px;padding:0 8px;background:var(--papel);border-radius:12px}
+.weekdays input{width:22px;height:22px;accent-color:var(--cereja)}
+[hidden]{display:none!important}
+
+.soon{text-align:center;padding:40px 20px}
+.soon .flower{font-size:3rem;color:var(--antigo)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:30;max-width:90vw;padding:12px 20px;border-radius:30px;background:var(--cereja);color:var(--creme);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+
+/* Faixa de tulipas e flores da referência */
+.tulips{height:34px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='34'%3E%3Cg fill='%23923E3E'%3E%3Cpath d='M16 8l3 4 3-6 3 6 3-4c1 7-2 10-6 10s-7-3-6-10z'/%3E%3Cpath d='M21 17h2v13h-2zM21 28c-7 0-9-4-10-8 6 0 9 3 10 8zm2 0c7 0 9-4 10-8-6 0-9 3-10 8z'/%3E%3C/g%3E%3C/svg%3E") repeat-x,var(--rosa)}
+header h1::before,header h1::after{content:"✿";font-style:normal;color:var(--antigo);margin:0 10px;font-size:1.1rem}
