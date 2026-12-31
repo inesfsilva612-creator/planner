@@ -44,6 +44,7 @@ async function render() {
   const route = PILLARS.find(p => p[0] === location.hash.slice(1)) || PILLARS[0];
   document.querySelectorAll('#menu a').forEach(a =>
     a.setAttribute('aria-current', a.hash === '#' + route[0] ? 'page' : 'false'));
+  if (route[0] === 'academico') return renderAcademic();
   if (route[0] !== 'dashboard') {
     view.innerHTML = `<section class="card soon"><div class="flower">✿</div><h2>${route[2]}</h2>
       <p>Este pilar ainda não está construído. Chega na Fase ${route[3]}.</p></section>`;
@@ -99,39 +100,36 @@ function renderCalendar() {
 }
 
 // Tocar num dia: lista os compromissos desse dia (sem texto dentro do calendário).
+const agendaRow = (e, i) => `<li class="item"><button class="main event" data-open="${i}" style="border-left-color:${COLORS[e.category] || COLORS.geral}">
+  ${esc(e.title)}<small>${pt(e.date)}${e.time ? ' · ' + esc(e.time) : ''} · ${esc(e.label)}</small></button></li>`;
+
 async function openDay(date) {
-  const list = (await DB.byType('event')).filter(e => e.date === date)
-    .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const list = await agenda(date, date);
   if (!list.length) return eventForm({ date });
-  dialog.innerHTML = `<h2>${pt(date)}</h2><ul>${list.map(e => `<li class="item"><button class="main" data-id="${esc(e.id)}">${esc(e.title)}<small>${e.time ? esc(e.time) + ' · ' : ''}${CATEGORIES[e.category] || 'Geral'}</small></button></li>`).join('')}</ul>
+  dialog.innerHTML = `<h2>${pt(date)}</h2><ul>${list.map(agendaRow).join('')}</ul>
     <div class="row"><button class="primary" data-new>+ Novo</button><button data-close>Fechar</button></div>`;
   dialog.onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
     dialog.onclick = null;
     dialog.close();
-    if (b.dataset.id) eventForm(list.find(x => x.id === b.dataset.id));
+    if (b.dataset.open) list[b.dataset.open].open();
     else if ('new' in b.dataset) eventForm({ date });
   };
   dialog.showModal();
 }
 
 async function renderUpcoming() {
-  const end = new Date(); end.setDate(end.getDate() + 6);
-  const last = iso(end);
-  const list = (await DB.byType('event'))
-    .filter(e => e.date >= today && e.date <= last)
-    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const list = await agenda(today, addDays(today, 6));
   const box = $('#upcoming');
   if (!box) return;
   box.innerHTML = `<div class="card-head"><h2>Próximos 7 dias</h2><button class="soft" data-new>+ Novo</button></div>` +
-    (list.length ? `<ul>${list.map(e => `<li class="item"><button class="main event" data-id="${esc(e.id)}" style="border-left-color:${COLORS[e.category] || COLORS.geral}">
-        ${esc(e.title)}<small>${pt(e.date)}${e.time ? ' · ' + esc(e.time) : ''} · ${CATEGORIES[e.category] || 'Geral'}</small></button></li>`).join('')}</ul>`
-      : '<p class="empty">Sem compromissos para os próximos sete dias.</p>');
+    (list.length ? `<ul>${list.map(agendaRow).join('')}</ul>` : '<p class="empty">Sem compromissos para os próximos sete dias.</p>');
   box.onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
-    eventForm(b.dataset.id ? list.find(x => x.id === b.dataset.id) : { date: today });
+    if (b.dataset.open) list[b.dataset.open].open();
+    else eventForm({ date: today });
   };
 }
 
@@ -298,6 +296,16 @@ const VALID = {
   habit: r => isText(r.name) && /^#[0-9a-f]{6}$/i.test(r.color) && Array.isArray(r.days),
   habitLog: r => isText(r.habitId) && isDate(r.date),
   note: r => isText(r.text) && isText(r.createdAt) && !isNaN(Date.parse(r.createdAt)),
+  course: r => isText(r.name) && isText(r.year) && /^#[0-9a-f]{6}$/i.test(r.color),
+  assessment: r => isText(r.title) && isText(r.kind) && isText(r.priority) && isDate(r.date),
+  study: r => isDate(r.date),
+  topic: r => isText(r.title) && isText(r.courseId),
+  pomodoro: r => isDate(r.date) && Number.isFinite(r.minutes),
+  project: r => isText(r.title),
+  task: r => isText(r.title),
+  planner: r => isDate(r.date) && Array.isArray(r.priorities),
+  class: r => isText(r.name) && isDate(r.from) && isDate(r.to) && r.day >= 0 && r.day <= 6 && isText(r.start) && isText(r.end) && ['once', 'weekly', 'biweekly'].includes(r.freq),
+  attendance: r => isDate(r.date) && isText(r.name) && ['pending', 'present', 'absent'].includes(r.status),
   meta: () => true
 };
 
@@ -320,10 +328,10 @@ async function exportBackup() {
   toast('Cópia criada. Confirma que está nas Transferências.');
 }
 
-const counts = records => {
-  const n = type => records.filter(r => r.type === type).length;
-  return `Compromissos: ${n('event')}<br>Hábitos: ${n('habit')}<br>Dias de hábitos concluídos: ${n('habitLog')}<br>Notas: ${n('note')}`;
-};
+const LABELS = { event: 'Compromissos', habit: 'Hábitos', habitLog: 'Dias de hábitos concluídos', note: 'Notas', course: 'Cadeiras',
+  assessment: 'Avaliações', study: 'Sessões de estudo', topic: 'Matérias', pomodoro: 'Sessões Pomodoro', project: 'Trabalhos',
+  task: 'Tarefas', planner: 'Daily Planners', class: 'Atividades do horário', attendance: 'Presenças e faltas' };
+const counts = records => Object.entries(LABELS).map(([type, label]) => `${label}: ${records.filter(r => r.type === type).length}`).join('<br>');
 
 $('#settingsBtn').onclick = async () => {
   await flushAll();
