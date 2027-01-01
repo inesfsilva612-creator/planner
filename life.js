@@ -15,22 +15,22 @@ const moneyField = (label, name, cents, required = true) => field(label, name, m
 const sum = list => list.reduce((n, x) => n + x.amount, 0);
 const monthName = m => new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numeric' }).format(toDate(m + '-01'));
 
-/* ---------- Saldo: o valor indicado mais os movimentos registados até hoje ---------- */
-const netUntilToday = (incomes, expenses) => sum(incomes.filter(x => x.date <= today)) - sum(expenses.filter(x => x.date <= today));
+/* ---------- Saldo: o que já tinha + receitas - despesas (até hoje) ---------- */
 async function money() {
   const [wallet, incomes, expenses, goals] = await Promise.all([DB.get('wallet'), DB.byType('income'), DB.byType('expense'), DB.byType('goal')]);
-  const balance = (wallet?.base || 0) + netUntilToday(incomes, expenses);
+  const initial = wallet?.initial ?? wallet?.base ?? 0; // «base»: formato anterior
+  const earned = sum(incomes.filter(x => x.date <= today)), spent = sum(expenses.filter(x => x.date <= today));
+  const balance = initial + earned - spent;
   const separated = goals.reduce((n, g) => n + sum(g.entries), 0);
-  return { wallet, goals, balance, separated, free: balance - separated };
+  return { wallet, goals, initial, earned, spent, balance, separated, free: balance - separated };
 }
-function walletForm(balance) {
-  openForm('Dinheiro que tenho agora', moneyField('Valor total (€)', 'amount', balance > 0 ? balance : 0, false) +
-    '<p class="empty">Escreve tudo o que tens hoje (conta e carteira). A partir daqui, as receitas somam e as despesas subtraem.</p>',
+function walletForm(initial) {
+  openForm('Dinheiro que já tinha', moneyField('Valor (€)', 'amount', initial > 0 ? initial : 0, false) +
+    '<p class="empty">Escreve o dinheiro que tinhas antes das receitas que registas na aplicação. As receitas somam-se a este valor e as despesas subtraem-se.</p>',
     async data => {
       const text = data.get('amount').trim(), value = text ? parseMoney(text) : 0;
       if (!needs(Number.isInteger(value), 'Esse valor não é válido.')) return false;
-      const [incomes, expenses] = await Promise.all([DB.byType('income'), DB.byType('expense')]);
-      await DB.put({ id: 'wallet', type: 'wallet', base: value - netUntilToday(incomes, expenses), date: today });
+      await DB.put({ id: 'wallet', type: 'wallet', initial: value });
     });
 }
 
@@ -251,11 +251,12 @@ const PILLAR_PAGES = {
 
   financas: { tabs: { dinheiro: 'O meu dinheiro', despesas: 'Despesas', receitas: 'Receitas', orcamento: 'Orçamento', recorrentes: 'Recorrentes', resumo: 'Resumo' }, panels: {
     async dinheiro(panel) {
-      const { wallet, goals, balance, separated, free } = await money();
+      const { wallet, goals, initial, earned, spent, balance, separated, free } = await money();
       goals.sort(byName);
-      panel.innerHTML = `<section class="card">${head('O meu dinheiro', `<button class="soft" data-wallet>${wallet ? 'Corrigir saldo' : 'Indicar saldo'}</button>`)}
+      panel.innerHTML = `<section class="card">${head('O meu dinheiro', `<button class="soft" data-wallet>${wallet ? 'Alterar o que já tinha' : 'Indicar o que já tinha'}</button>`)}
           ${wallet ? '' : empty('Começa por indicar quanto dinheiro já tens.')}
-          <p>Tenho: <b>${euro(balance)}</b><br>Separado: <b>${euro(separated)}</b><br>Livre para gastar: <b>${euro(free)}</b></p>
+          <p>Já tinha: ${euro(initial)}<br>+ Receitas: ${euro(earned)}<br>− Despesas: ${euro(spent)}<br>Tenho: <b>${euro(balance)}</b></p>
+          <p>Separado: <b>${euro(separated)}</b><br>Livre para gastar: <b>${euro(free)}</b></p>
           ${free < 0 ? '<p><b>Atenção: tens mais dinheiro separado do que o saldo.</b></p>' : ''}</section>
         <section class="card">${head('Dinheiro separado', newButton('Propósito'))}
           <p class="empty">Separar não é gastar: o dinheiro continua a ser teu. Quando o gastares, regista a despesa e retira o valor aqui.</p></section>` +
@@ -265,7 +266,7 @@ const PILLAR_PAGES = {
           <ul>${[...g.entries].sort((a, b) => b.date.localeCompare(a.date)).map(e => `<li class="item"><button class="main" data-entry="${esc(e.id)}" data-goal="${esc(g.id)}">${e.amount > 0 ? '+' : ''}${euro(e.amount)}<small>${pt(e.date)}</small></button></li>`).join('')}</ul>
           <div class="row"><button class="soft" data-save="${esc(g.id)}">Separar ou retirar</button></div></section>`).join('');
       actions(panel, goals, { create: () => goalForm(), edit: goalForm, extra: b => {
-        if ('wallet' in b.dataset) return walletForm(balance);
+        if ('wallet' in b.dataset) return walletForm(initial);
         const goal = goals.find(g => g.id === (b.dataset.save || b.dataset.goal));
         if (goal) savingForm(goal, goal.entries.find(e => e.id === b.dataset.entry));
       } });

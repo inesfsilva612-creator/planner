@@ -124,8 +124,9 @@ const EXTRA_REPORTS = {
       }));
   },
   async savings() {
-    const { goals, balance, separated, free } = await money();
-    return table(['Tenho', 'Separado', 'Livre'], [[euro(balance), euro(separated), euro(free)]]) +
+    const { goals, initial, earned, spent, balance, separated, free } = await money();
+    return table(['Já tinha', 'Receitas', 'Despesas', 'Tenho'], [[euro(initial), euro(earned), euro(spent), euro(balance)]]) +
+      table(['Separado', 'Livre'], [[euro(separated), euro(free)]]) +
       goals.sort(byName).map(g => section(g.name, `<p>Separado: <b>${euro(sum(g.entries))}</b>${g.target ? ' de ' + euro(g.target) : ''}${g.date ? ' · até ' + pt(g.date) : ''}</p>` +
         table(['Data', 'Valor'], [...g.entries].sort(byWhen).map(e => [pt(e.date), euro(e.amount)])))).join('');
   },

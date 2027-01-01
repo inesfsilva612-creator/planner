@@ -328,7 +328,7 @@ const VALID = {
   booking: r => isText(r.tripId) && isText(r.kind),
   spot: r => isText(r.tripId),
   packItem: r => isText(r.tripId),
-  wallet: r => Number.isInteger(r.base),
+  wallet: r => Number.isInteger(r.initial ?? r.base),
   meta: () => true
 };
 
